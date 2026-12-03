@@ -2161,3 +2161,39 @@ The owner's answer to the question Entry 60 left open ("yes"): the trust strip, 
 
 ### Files touched
 - `sections/trust-bar.liquid`, `assets/theme.css`, `tests/independence.cjs`, `docs/design-improvements.md`.
+
+## Entry 65 - 2026-12-03: Dev tooling: ws 8.23.1 for miniflare; Black Friday checks written up
+
+The owner's "finish it" (2026-12-03) replaced their earlier "wait for a fix" on the ws advisory, and asked for the event checks and the worker request to be closed out.
+
+### What was wrong
+- GHSA-37g9-w4hg-h9qr (high: ws memory exhaustion through unbounded automatic pong responses; patched in ws 8.23.0) stayed in the lockfile, left open by Entry 63. wrangler's miniflare pins ws to exactly 8.21.0. Read again on 2026-12-03: the newest wrangler is 4.170.0, and the newest miniflare still pins 8.21.0, so no upstream fix exists.
+- PRD T35, T36 and T37 were still open after Black Friday ended, and T29 had no written path to its acceptance.
+
+### What changed
+- **`package.json`:** an `overrides` entry, `"miniflare": { "ws": "8.23.1" }`, scoped to miniflare so nothing else's ws is touched.
+- **`package-lock.json`:** ws 8.21.0 to 8.23.1, and nothing else moves.
+- wrangler stays: `CLAUDE.md` lists it as dev tooling.
+- **`docs/theme-production-grade-prd.md`:**
+  - T35 is done late, from the scheduled runs of 27 to 30 Nov. The gaps are stated: the first reading came 17 hours into the event, and no picture shows the card pills.
+  - T36 is done from a live read on 2026-12-03. Two gaps are stated: the 2-minute timing was not measured, and that the code is refused is inferred from the discount being rescheduled to 2027.
+  - T37 is decided and sent to the worker. The worker's same-day answer is recorded in the PRD, marked as read from its code. It includes that the BLACKFRIDAY move to 2027 is its intended nightly rotation.
+  - T29 stays open, with the owner's step written down.
+
+### How it was checked
+- **ws:**
+  - `npm ls ws` shows `wrangler > miniflare > ws@8.23.1 overridden`.
+  - `npm audit` lists no vulnerabilities.
+  - `npm ci --dry-run` accepts the lockfile.
+  - The lockfile diff is the ws entry's version, URL and integrity.
+- **Smoke run:** `wrangler dev --local` with a ten-line worker answered a fetch ("hello from workerd", 200) and echoed a WebSocket message ("echo:ping"). It was then stopped, with no workerd left running.
+- **T35:**
+  - The four scheduled run reports and their pictures (run ids in the PRD).
+  - The discount's 15% read through the Admin API.
+- **T36:**
+  - A read-only Playwright visit of the live home page in Chromium and WebKit at 1280 and 390px. Nothing was clicked.
+  - The discount's status, dates and `updatedAt` read through the Admin API.
+- **T37:** the message id is in the PRD.
+
+### Files touched
+- `package.json`, `package-lock.json`, `docs/theme-production-grade-prd.md`, `docs/design-improvements.md`.
