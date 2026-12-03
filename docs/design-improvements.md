@@ -2271,7 +2271,8 @@ Theme change: `assets/theme.js` and `layout/theme.liquid`, with checks in `tests
 
 ### How it was checked
 - **Control, on live before the change** (`BLOCK=0 ONLY=markets node tests/independence.cjs https://activepaw.co.uk`, 2026-12-03): 8/11, with 3 hard failures, all expected. "the page states its market" failed with no `data-market-handle`. The seal named the planned event limited to another market. The running event limited to another market showed everywhere: bar, seal, modal and 22 card pills. The three cases that should show passed.
-- **With the change:** the PR's preview run (`theme-preview`, both modes) on the pushed preview theme.
+- **With the change:** the PR's preview run 47214849544 on commit `909b7a5` (preview theme 214113845586): blocked 298/299 (the miss is the informational affiliate form) and control 300/300, 0 retries. All five market visits pass in both modes. The runner's page market was `gb`, so CI exercises the match on `gb` only.
+- **Control on CI:** the branch-push live run 47214789382 (a dry run, so green) read blocked 257/261 and control 258/261 on live, without the change. The failures are exactly the three market checks above, plus the informational affiliate form in blocked mode.
 - `npx eslint .`, `shopify theme check --fail-level warning` (69 files, no offenses), `python -m unittest discover -s tests -t .` (37 tests) and `node --check` on both scripts pass.
 
 ### Files touched
