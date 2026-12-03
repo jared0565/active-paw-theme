@@ -879,6 +879,36 @@ const stripEndReachable = async () => {
   t.scrollTo({ left: 0, behavior: 'instant' });
   return { ok: last.width > 0 && last.left < bar.right && last.right <= bar.right + 0.5, lastW: Math.round(last.width), barW: Math.round(bar.width) };
 };
+// The trust strip (Entry 64), measured the same way: where its first card sits, whether it animates,
+// how many cards are laid out (the loop needs both copies, a still strip only one), whether the copy
+// is hidden from screen readers, and whether the first card starts inside the bar at rest (the old
+// left fade lay over it).
+const readTrust = () => {
+  const t = document.querySelector('.trust-track');
+  const first = t ? t.querySelector('.trust-card') : null;
+  if (!first) return { x: 0, anim: 'strip missing', shown: 0, dupAria: null, firstLeft: -1, fade: 'n/a' };
+  const bar = t.closest('.trust-bar').getBoundingClientRect();
+  const dup = t.querySelector('.trust-dup');
+  return {
+    x: first.getBoundingClientRect().left,
+    anim: window.getComputedStyle(t).animationName,
+    shown: [...t.querySelectorAll('.trust-card')].filter((c) => c.getClientRects().length > 0).length,
+    dupAria: dup ? dup.getAttribute('aria-hidden') : null,
+    firstLeft: Math.round(first.getBoundingClientRect().left - bar.left),
+    fade: window.getComputedStyle(t.parentElement, '::before').display,
+  };
+};
+const trustEndReachable = async () => {
+  const t = document.querySelector('.trust-track');
+  const cards = t ? [...t.querySelectorAll('.trust-card')].filter((c) => c.getClientRects().length > 0) : [];
+  if (!cards.length) return { ok: false, lastW: 0, barW: 0 };
+  t.scrollTo({ left: t.scrollWidth, behavior: 'instant' });
+  await new Promise((r) => setTimeout(r, 400));
+  const bar = t.closest('.trust-bar').getBoundingClientRect();
+  const last = cards[cards.length - 1].getBoundingClientRect();
+  t.scrollTo({ left: 0, behavior: 'instant' });
+  return { ok: last.width > 0 && last.left < bar.right && last.right <= bar.right + 0.5, lastW: Math.round(last.width), barW: Math.round(bar.width) };
+};
 // The pills on home collection cards that follow the event (PRD T39), with each block's own badge.
 const readCardPills = () => Array.from(document.querySelectorAll('[data-event-card-badge]'))
   .map((p) => ({ text: p.textContent.trim(), own: p.getAttribute('data-default-badge') || '', hidden: p.hidden }));
@@ -1289,6 +1319,23 @@ async function eventBarWidths(browser) {
     check(rec, 'product cards on the home page', (await count(page, '.commerce-grid .commerce-card')) > 0);
     await deliveryPromise(page, rec);
     await countrySelector(page, rec);
+    // The trust strip never moves by itself at 900px and below (Entry 64): its loop paused only on
+    // a mouse hover (WCAG 2.2.2). There the visitor swipes through the five cards once. On desktop
+    // the loop stays, with both copies laid out, and the copy is hidden from screen readers.
+    const desk = await page.evaluate(readTrust);
+    check(rec, 'on desktop the trust strip keeps its loop, both copies laid out, the copy hidden from screen readers', desk.anim === 'trust-marquee' && desk.shown === 10 && desk.dupAria === 'true', `animation ${desk.anim}, ${desk.shown} cards laid out, copy aria-hidden ${desk.dupAria}`);
+    const trust = [];
+    for (const w of [900, 390, 320]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(300);
+      const before = await page.evaluate(readTrust);
+      await page.waitForTimeout(1500);
+      const after = await page.evaluate(readTrust);
+      trust.push({ w, moved: Math.round(after.x - before.x), ...before, end: await page.evaluate(trustEndReachable) });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    check(rec, 'at 900px and below the trust strip never moves by itself: five cards, the first in full view, swiped to the end of the last', trust.every((s) => s.moved === 0 && s.anim === 'none' && s.shown === 5 && s.firstLeft >= 0 && s.fade === 'none' && s.end.ok),
+      trust.map((s) => `${s.w}px: moved ${s.moved}px, animation ${s.anim}, ${s.shown} cards, first at ${s.firstLeft}px, fade ${s.fade}, end reachable ${s.end.ok} (last ${s.end.lastW}px, bar ${s.end.barW}px)`).join(' | '));
   });
 
   // Collection, and the first product in it.

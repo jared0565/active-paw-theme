@@ -69,9 +69,13 @@
 
 <section class="trust-bar" aria-label="Store benefits">
   <div class="trust-marquee">
+    {%- comment -%} Two copies of the cards, each in a set that lays out as if it were not there
+        (display: contents), so the desktop loop is unchanged. The second copy only feeds that loop:
+        screen readers skip it, and where the strip does not move (900px and below, or reduced
+        motion) it is not shown at all, so the visitor swipes through the five cards once (Entry 64). {%- endcomment -%}
     <div class="trust-track">
-      {{ trust_items }}
-      {{ trust_items }}
+      <div class="trust-set">{{ trust_items }}</div>
+      <div class="trust-set trust-dup" aria-hidden="true">{{ trust_items }}</div>
     </div>
   </div>
 </section>

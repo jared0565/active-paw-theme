@@ -719,6 +719,42 @@ img { max-width: 100%; display: block; }
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
 }
+/* The two copies of the cards (sections/trust-bar.liquid) lay out as if their sets were not there,
+   so the desktop loop above is unchanged. */
+.trust-set { display: contents; }
+/* At 900px and below the strip never moves by itself (owner, 2026-12-03, Entry 64), as the
+   announcement bar since Entry 60: the loop could be paused only by a mouse hover, which a touch
+   visitor does not have (WCAG 2.2.2). The visitor swipes through the five cards once; the card cut
+   off at the right edge shows there is more. The edge fades go, since at rest the left one lay over
+   the first card. Two classes on the copy, so the display: contents rule above cannot show it. */
+@media (max-width: 900px) {
+  .trust-marquee::before,
+  .trust-marquee::after { display: none; }
+  .trust-track {
+    width: auto;
+    animation: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 14px;
+    scrollbar-width: none;
+  }
+  .trust-track::-webkit-scrollbar { display: none; }
+  /* A card's text column had no cap, so a card was 425px wide and never whole on a phone. Capped
+     to the screen less the strip's padding and a peek of the next card, its text wraps instead. */
+  .trust-card {
+    flex-shrink: 0;
+    width: min(340px, calc(100vw - 72px));
+    min-width: 0;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-content: center;
+    scroll-snap-align: start;
+  }
+  .trust-set.trust-dup { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trust-set.trust-dup { display: none; }
+}
 
 .section, .conversion, .landing, .product-detail, .pdp-detail-stack, .review-panel, .site-footer {
   padding: clamp(48px, 7vw, 92px) clamp(18px, 5vw, 72px);
@@ -2706,7 +2742,6 @@ summary { cursor: pointer; font-weight: 800; }
     width: 100%;
     text-align: center;
   }
-  .trust-card { min-width: 300px; }
   .commerce-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .search-offer-grid { grid-template-columns: minmax(0, 1fr); }
   .search-bundle-action { align-items: stretch; }
