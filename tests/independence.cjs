@@ -409,24 +409,51 @@ async function shareMarkup(context) {
   }
 }
 
-// Supplier prices, with a stand-in for the worker. Every worker price is GBP (channel round 257)
-// and `currency` is optional, absent meaning GBP. A visitor whose currency it is sees it printed
-// as the storefront prints money; anyone else sees the code in words, never a converted amount.
-// The oracle is Liquid's own money filter: every stand-in card costs 12345.67, the amount the
-// layout renders into data-money-sample, so an own-currency card must read exactly that string.
+// Supplier cards carry no price (pricing sync, 2026-12-03, Entry 62). The worker prices each size
+// on the product page, so that is the first price a shopper sees: the search asks the worker for
+// cards without one (noprice=1), and the theme builds no price row whatever an answer carries.
+// These stand-in cards DO carry a price and a currency, as an older cached answer would, so a
+// theme that read either would show it. The fourth card is overseas, so the note is measured too.
+// The money sample is still checked: the add-on cards print Shopify's own prices with it.
 // The answer is fulfilled here, so the rule is exercised whether or not the worker has stock
 // for the market, and in blocked mode too (a page route outranks the context's abort).
 const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-const STUB_CARDS = [undefined, 'GBP', 'USD', 'EUR'].map((currency) => ({ pid: `stand-in-${currency || 'none'}`, title: `Stand-in supplier match (${currency || 'no currency field'})`, image: PIXEL, price: 12345.67, currency }));
+const STUB_CARDS = [undefined, 'GBP', 'USD', 'EUR'].map((currency, i) => ({ pid: `stand-in-${i + 1}`, title: `Stand-in supplier match ${i + 1}`, image: PIXEL, price: 12345.67, currency, delivery: i === 3 ? { overseas: true, days: '8-21' } : { overseas: false, days: null } }));
+// Every parameter the search sent before noprice was added; none may be dropped.
+const SEARCH_PARAMS = ['q', 'have', 'limit', 'exclude', 'country', 'overseas'];
+// Anything that reads as an amount or a currency: "12345.67", "£12.50", "GBP", "NaN".
+const MONEY_TEXT_RE = /\d[.,]\d{2}\b|[£$€]|\b(?:GBP|USD|EUR)\b|NaN/;
 async function supplierPrices(context, name) {
   const thin = await pickThinSearchTerm(context);
-  const standIn = (page) => page.route(/\/apps\/pawscout\/search/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, products: STUB_CARDS }) }));
+  const asked = [];
+  const standIn = (page) => page.route(/\/apps\/pawscout\/search/, (route) => {
+    asked.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, products: STUB_CARDS }) });
+  });
   await visit(context, name, `${BASE}/search?q=${encodeURIComponent(thin.term)}&type=product`, async (page, rec) => {
-    const seen = await page.evaluate(() => ({
-      currency: (window.Shopify && window.Shopify.currency && window.Shopify.currency.active) || null,
-      sample: (document.body.getAttribute('data-money-sample') || '').trim(),
-      prices: [...document.querySelectorAll('.pawscout-ghost .commerce-price-row strong')].map((e) => e.textContent.trim()),
-    }));
+    await page.locator('.pawscout-ghost').first().waitFor({ timeout: 8000 }).catch(() => {});
+    const read = () => page.evaluate((reSource) => {
+      const money = new RegExp(reSource);
+      return {
+        sample: (document.body.getAttribute('data-money-sample') || '').trim(),
+        ghosts: [...document.querySelectorAll('.pawscout-ghost')].map((c) => {
+          const body = c.querySelector('.commerce-card-body');
+          const parts = body ? [...body.children] : [];
+          const text = c.textContent.replace(/\s+/g, ' ').trim();
+          return {
+            priceParts: c.querySelectorAll('.commerce-price-row, .pawscout-price').length,
+            money: money.test(text) ? text.slice(0, 90) : null,
+            parts: parts.map((n) => n.tagName.toLowerCase() + (n.classList.length ? `.${n.classList[0]}` : '')),
+            empty: parts.filter((n) => !n.textContent.trim() || n.getBoundingClientRect().height === 0).length,
+          };
+        }),
+        native: [...document.querySelectorAll('.search-results-grid .commerce-card:not(.pawscout-ghost)')].map((c) => {
+          const s = c.querySelector('.commerce-price-row strong');
+          return s ? s.textContent.trim() : '';
+        }),
+      };
+    }, MONEY_TEXT_RE.source);
+    const seen = await read();
     rec.searchTerm = thin.term;
     // The cards arrive after load on purpose, so the generic no-growth rule does not apply here;
     // the two generic checks that do are repeated.
@@ -435,9 +462,38 @@ async function supplierPrices(context, name) {
       check(rec, 'served by the preview theme', themeId === PREVIEW, `Shopify.theme.id ${themeId || 'unknown'}`);
     }
     check(rec, 'http 200', rec.status === 200, `status ${rec.status}`);
-    const expected = STUB_CARDS.map((c) => ((c.currency || 'GBP') === seen.currency ? seen.sample : `${c.currency || 'GBP'} 12345.67`));
-    check(rec, 'the layout says how the storefront prints money', /12\D?345\D67/.test(seen.sample), `data-money-sample "${seen.sample}"`);
-    check(rec, `supplier prices for a ${seen.currency} visitor: own currency as the store prints it, any other as its code in words`, seen.prices.length === STUB_CARDS.length && seen.prices.every((p, i) => p === expected[i]), `shown ${seen.prices.join(' | ') || 'none'} :: expected ${expected.join(' | ')}`);
+    check(rec, 'the layout says how the storefront prints money (the add-on cards use it)', /12\D?345\D67/.test(seen.sample), `data-money-sample "${seen.sample}"`);
+    check(rec, 'the search asks the worker for cards without a price, and keeps every parameter it sent before', asked.length > 0 && asked.every((u) => {
+      const s = new URL(u).searchParams;
+      return s.get('noprice') === '1' && SEARCH_PARAMS.every((k) => s.has(k));
+    }), asked.map((u) => new URL(u).search).join(' | ') || 'not asked');
+    const priced = seen.ghosts.filter((g) => g.priceParts > 0 || g.money);
+    check(rec, 'supplier cards show no price, even when the answer carries one', seen.ghosts.length === STUB_CARDS.length && priced.length === 0, `${seen.ghosts.length} of ${STUB_CARDS.length} cards, ${priced.length} with a price${priced.length ? `: ${priced[0].money || `${priced[0].priceParts} price element(s)`}` : ''}`);
+    const expectedParts = STUB_CARDS.map((c) => (c.delivery.overseas ? ['h3', 'p.pawscout-overseas', 'div.commerce-card-action'] : ['h3', 'div.commerce-card-action']));
+    const shapes = seen.ghosts.map((g) => g.parts.join(' + '));
+    check(rec, 'a supplier card is its title, its overseas note when it has one, and its button, with no empty row', seen.ghosts.length === STUB_CARDS.length && seen.ghosts.every((g, i) => g.empty === 0 && shapes[i] === expectedParts[i].join(' + ')), shapes.join(' | ') || 'no cards');
+    check(rec, "the store's own cards on the same page still show their prices", seen.native.length > 0 && seen.native.every((t) => /\d/.test(t)), `${seen.native.length} cards: ${seen.native.slice(0, 4).join(' | ') || 'none'}`);
+    // Phone and desktop: nothing scrolls sideways and every card's button sits inside its card.
+    // A picture of the grid at each width goes into the artefact, to be looked at.
+    const misfits = [];
+    for (const w of [390, 1280]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(250);
+      const m = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        client: document.documentElement.clientWidth,
+        loose: [...document.querySelectorAll('.pawscout-ghost')].filter((c) => {
+          const card = c.getBoundingClientRect();
+          const btn = c.querySelector('.commerce-card-action button');
+          const b = btn ? btn.getBoundingClientRect() : null;
+          return !b || b.height === 0 || b.top < card.top || b.bottom > card.bottom + 1 || b.left < card.left || b.right > card.right + 1;
+        }).length,
+      }));
+      if (m.scroll > m.client + 1) misfits.push(`${w}px: ${m.scroll - m.client}px past the window`);
+      if (m.loose) misfits.push(`${w}px: ${m.loose} card(s) with the button outside the card`);
+      await page.locator('[data-pawscout-grid]').screenshot({ path: path.join(OUT, `independence-${MODE}-${name}-grid-${w}.png`) }).catch(() => {});
+    }
+    check(rec, 'at phone and desktop width the supplier cards fit: no sideways scroll, every button inside its card', seen.ghosts.length > 0 && misfits.length === 0, misfits.join(' | ') || 'both widths fit');
   }, false, standIn);
 }
 
@@ -485,11 +541,24 @@ async function overseasNotes(context, name, term) {
 
     // The preview of the overseas card: the note replaces the market's supplier line.
     // No overseas card (no thin grid, say) fails the checks below; it must not end the whole run.
+    // Each preview is also read for a price: the stand-in answer carries priceFrom, and the
+    // preview shows none (owner, 2026-12-03, Entry 62).
+    const previews = [];
     const preview = async (card = 1) => {
       const view = page.locator('.pawscout-ghost').nth(card).locator('.pawscout-view');
       if (!(await view.count())) return [];
       await view.click({ timeout: 5000 }).catch(() => {});
       await page.locator('.pawscout-content .pawscout-ship').waitFor({ timeout: 8000 }).catch(() => {});
+      previews.push(await page.evaluate((reSource) => {
+        const c = document.querySelector('.pawscout-content');
+        if (!c) return null;
+        // The delivery line is the merchant's own Delivery setting, which may name a threshold
+        // ("free over £40"); it is checked above, so it is left out of the money scan.
+        const copy = c.cloneNode(true);
+        copy.querySelectorAll('.pawscout-ship').forEach((n) => n.remove());
+        const text = copy.textContent.replace(/\s+/g, ' ').trim();
+        return { priceParts: c.querySelectorAll('.pawscout-price').length, money: new RegExp(reSource).test(text) ? text.slice(0, 90) : null };
+      }, MONEY_TEXT_RE.source));
       const lines = await page.evaluate(() => [...document.querySelectorAll('.pawscout-content .pawscout-ship')].map((e) => ({ text: e.textContent.trim(), overseas: e.classList.contains('pawscout-overseas') })));
       await page.locator('.pawscout-close').click({ timeout: 3000 }).catch(() => {});
       return lines;
@@ -504,7 +573,9 @@ async function overseasNotes(context, name, term) {
     previewDelivery = { overseas: false, days: null };
     const local = await preview(0);
     check(rec, "a local item's preview keeps the market's delivery line and states no time", local.length === 1 && !local[0].overseas && local[0].text.startsWith('Ships from our supplier network.') && !/\bdays?\b/i.test(local[0].text), JSON.stringify(local));
-    check(rec, 'the ghost click asks for the overseas preview', asked.product.length === 3 && asked.product.every((u) => new URL(u).searchParams.get('overseas') === '1'), asked.product.map((u) => new URL(u).search).join(' | ') || 'not asked');
+    const pricedPreviews = previews.filter((s) => !s || s.priceParts > 0 || s.money);
+    check(rec, 'the preview shows no price, even when the answer carries one', previews.length === 3 && pricedPreviews.length === 0, `${previews.length} previews read, ${pricedPreviews.length} with a price or unread${pricedPreviews.length && pricedPreviews[0] ? `: ${pricedPreviews[0].money || `${pricedPreviews[0].priceParts} price element(s)`}` : ''}`);
+    check(rec, 'the ghost click asks for the overseas preview', asked.product.length === 3 &&asked.product.every((u) => new URL(u).searchParams.get('overseas') === '1'), asked.product.map((u) => new URL(u).search).join(' | ') || 'not asked');
     const said = [...notes, ...confirmed.map((l) => l.text), ...unconfirmed.map((l) => l.text)].filter(Boolean).join(' ');
     check(rec, 'the overseas notes name no country', !/\b(UK|United Kingdom|Britain|China|CN|GB)\b/i.test(said), said);
   }, false, standIn);
@@ -1268,8 +1339,13 @@ async function eventBarWidths(browser) {
   // compared with the count the same render prints in data-have, not with the picker's earlier
   // request: the catalogue's answer can move between the two (run 35994930886, 2026-09-24:
   // "fountain" read 3 for the picker, then the page rendered 5 and said 5).
+  // The real request to the worker is recorded in both modes (blocked mode aborts it after it is
+  // made), and in control mode the real cards are read for a price (Entry 62).
   const thin = await pickThinSearchTerm(context);
+  const searchAsked = [];
+  const recordSearch = (page) => page.on('request', (r) => { if (/\/apps\/pawscout\/search/.test(r.url())) searchAsked.push(r.url()); });
   await visit(context, 'search', `${BASE}/search?q=${encodeURIComponent(thin.term)}&type=product`, async (page, rec) => {
+    if (!BLOCK) await page.locator('.pawscout-ghost').first().waitFor({ timeout: 8000 }).catch(() => {});
     const grid = await page.evaluate(() => {
       const host = document.querySelector('[data-pawscout-search]');
       let matches = 0;
@@ -1290,7 +1366,15 @@ async function eventBarWidths(browser) {
     check(rec, 'search term still thin when the page rendered (informational)', grid.have >= 1 && grid.have <= 3, `"${thin.term}": the picker read ${thin.have}, the page ${grid.have}`, false);
     if (BLOCK) check(rec, 'no supplier ghost cards', ghosts === 0, `${ghosts} ghost cards`);
     check(rec, 'no empty-state message', (await count(page, '.search-empty')) === 0);
-  });
+    // The theme asks only when the grid is thin, so a term that rendered 4 or more leaves this
+    // informational rather than failing for a catalogue change.
+    const thinNow = grid.have >= 1 && grid.have <= 3;
+    check(rec, `the search asks the worker for cards without a price${thinNow ? '' : ' (informational: the grid was not thin)'}`, searchAsked.length > 0 && searchAsked.every((u) => new URL(u).searchParams.get('noprice') === '1'), searchAsked.map((u) => new URL(u).search).join(' | ') || 'not asked', thinNow);
+    if (!BLOCK) {
+      const priced = await page.evaluate((reSource) => [...document.querySelectorAll('.pawscout-ghost')].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).filter((t, i) => new RegExp(reSource).test(t) || document.querySelectorAll('.pawscout-ghost')[i].querySelector('.commerce-price-row, .pawscout-price')), MONEY_TEXT_RE.source);
+      check(rec, "the worker's own supplier cards show no price", priced.length === 0, `${ghosts} supplier cards, ${priced.length} with a price${priced.length ? `: ${priced[0].slice(0, 90)}` : ''}`);
+    }
+  }, true, recordSearch);
   await supplierPrices(context, 'prices');
   await overseasNotes(context, 'overseas', thin.term);
 

@@ -2062,3 +2062,43 @@ The owner approved a programme description for the form's shared links ("a line 
 
 ### Files touched
 - `layout/theme.liquid`, `snippets/meta-tags.liquid`, `tests/independence.cjs`, `docs/design-improvements.md`.
+
+## Entry 62 - 2026-12-03: Supplier cards and their preview show no price
+
+The PawScout worker now prices each size on the product page (the pricing sync). The owner's brief: a shopper first sees a price on the product page, so the supplier ("ghost") cards that the search adds show none. Asked whether the ghost preview's price should go too, the owner chose to remove it as well.
+
+### What was wrong
+- `assets/pawscout.js` printed the worker's card `price` on every supplier card ("£47.99", or "USD 17.99" for another currency), and the preview printed the worker's `priceFrom` ("From £12.50").
+- Those figures came before the product page and could disagree with its per-size prices.
+
+### What changed
+- **`assets/pawscout.js`:**
+  - The one request to `/apps/pawscout/search` (`initSearchBackfill`) adds `noprice=1` beside every parameter it sent before (`q`, `have`, `limit`, `exclude`, `country`, `overseas`). With the flag the worker leaves `price` off every card. The worker contract was checked on live before the change: `?q=dog%20bed&limit=3` gave three cards priced 47.99, 17.99 and 27.99, and the same with `&noprice=1` gave the same three cards with no `price` key.
+  - `buildGhostCard` builds no price row at all, so a card that still carries `price` (an older cached answer) is shown without it. The card is its title, its overseas note when it has one, and its button.
+  - The preview builds no price line; `priceFrom` is ignored.
+  - `supplierMoney` had no caller left and is removed. `shopMoney` stays: the basket add-on cards print Shopify's own prices with it.
+  - `noprice` is not sent to `/apps/pawscout/product`: the worker's contract defines it for the search only.
+- **`assets/theme.css`:** the `.pawscout-price` rule, now unused, is removed. The card body is a grid with a 9px gap, so a missing row leaves no hole and no other CSS changes.
+- **Callers:** the search is the only caller. Graphite lists four callers of `proxyGet` (`decision_grade`): the search, the preview, the import poll and the add-ons. A literal search of every asset and Liquid file finds no other request to the proxy; `assets/theme.js` only links to the native `/search?q=` page. There is no autocomplete or suggestions caller.
+- **Out of scope, unchanged:** the store's own cards (Liquid), the add-on cards and the product page keep their prices.
+- **`tests/independence.cjs`:**
+  - `supplierPrices` checked that the cards printed the worker's price in the right currency. It now checks the opposite. Its stand-in answers still carry a price and a currency, and the visit must show:
+    - every search request carries `noprice=1` and every earlier parameter;
+    - no supplier card has a price element or any amount or currency text;
+    - each card is title, note (overseas only) and button, with no empty row;
+    - the store's own cards on the same page still show a price;
+    - at 390px and 1280px nothing scrolls sideways and every card's button is inside its card. A picture of the grid at each width goes into the artefact.
+  - `overseasNotes` also reads each of its three previews for a price and must find none. The delivery line is left out of that scan, because it is the merchant's own setting and may name a threshold.
+  - The live search visit records the real request to the worker in both modes and needs `noprice=1` on it (hard when the grid was thin, informational otherwise). In control mode it also reads the worker's real cards for a price.
+
+### How it was checked
+- **Reconciled with live first:** the Admin API `checksumMd5` of `assets/pawscout.js`, `assets/theme.css`, `assets/theme.js`, `layout/theme.liquid`, `sections/main-search.liquid` and `snippets/product-card-commerce.liquid` on the live theme equals the MD5 of each file at `shopify-deploy` e048a80.
+- **Local harness (Chromium):** a stand-in search page loads `pawscout.js` and `theme.css`, with stand-in worker answers that carry prices.
+  - With the live `pawscout.js` (the control) it FAILS: no `noprice` on the request, a price row on all three cards ("£47.99", "USD 17.99", "£27.99") and "From £12.50" in the preview.
+  - With the branch it passes: `noprice=1` with every earlier parameter, no price on any card or in the preview, the stand-in native cards keep £24.99 and £31.50, and no page errors.
+  - The grid was looked at, at 1280px and 390px: title, note, button, and no gap where the price was.
+- **Gates run locally:** `npx eslint .` (clean), `shopify theme check --fail-level warning` (69 files, no offences) and the unit tests (37, OK).
+- The CI preview run on an unpublished preview theme is the reading of record. The live dry run should fail the new checks, because live still prints prices.
+
+### Files touched
+- `assets/pawscout.js`, `assets/theme.css`, `tests/independence.cjs`, `docs/design-improvements.md`.

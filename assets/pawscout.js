@@ -36,7 +36,10 @@
     return m ? { before: m[1], group: m[2], point: m[3], after: m[4] } : null;
   })();
 
-  // A price that is already in the visitor's currency: Shopify's own product JSON.
+  // A price that is already in the visitor's currency: Shopify's own product JSON (the add-on
+  // cards). It is the only price this file prints. Supplier cards and their preview show none
+  // (pricing sync, 2026-12-03): the worker prices each size on the product page, so the first
+  // price a shopper sees is that one, and a supplier figure here could disagree with it.
   const shopMoney = (amount) => {
     if (!moneyPattern) {
       try {
@@ -47,17 +50,6 @@
     }
     const parts = Number(amount).toFixed(2).split('.');
     return moneyPattern.before + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, moneyPattern.group) + moneyPattern.point + parts[1] + moneyPattern.after;
-  };
-
-  // A price from the worker. Every worker price is GBP (pawscout-agent, channel round 257);
-  // `currency` is an optional ISO code on a card or a preview, and absent means GBP. When it is
-  // not the visitor's currency the amount is labelled with the code in words ("GBP 12.99",
-  // owner ruling 2026-09-21) and never converted here: Shopify applies the market's own
-  // rounding to the product page, which the browser cannot reproduce, and a card that
-  // disagrees with its page by a few pence is worse than a plainly labelled amount.
-  const supplierMoney = (amount, currency) => {
-    const code = String(currency || 'GBP').toUpperCase();
-    return code === shopCurrency() ? shopMoney(amount) : code + ' ' + Number(amount).toFixed(2);
   };
 
   // An item stocked only overseas (owner rule 2026-09-30, channel rounds 288 and 290: offer it
@@ -110,11 +102,8 @@
     body.className = 'commerce-card-body';
     const h3 = document.createElement('h3');
     h3.textContent = p.title;
-    const priceRow = document.createElement('div');
-    priceRow.className = 'commerce-price-row';
-    const price = document.createElement('strong');
-    price.textContent = supplierMoney(p.price, p.currency);
-    priceRow.appendChild(price);
+    // No price row at all: the search asks for cards without a price (noprice=1), and a card
+    // that still carries one (an older cached answer) is shown without it.
     const action = document.createElement('div');
     action.className = 'commerce-card-action';
     const btn = document.createElement('button');
@@ -123,7 +112,6 @@
     btn.textContent = 'View details';
     action.appendChild(btn);
     body.appendChild(h3);
-    body.appendChild(priceRow);
     const note = overseasNote(p.delivery);
     if (note) body.appendChild(el('p', 'pawscout-overseas', note));
     body.appendChild(action);
@@ -152,7 +140,8 @@
     if (!terms || have >= SUPPLIER_THIN_MAX) return;
 
     // overseas=1: this theme shows the overseas note, so the worker may add overseas-only items.
-    proxyGet('/search', { q: terms, have: String(have), limit: String(SUPPLIER_LIMIT), exclude: exclude, country: country, overseas: '1' })
+    // noprice=1: the cards show no price, so the worker leaves `price` off every card.
+    proxyGet('/search', { q: terms, have: String(have), limit: String(SUPPLIER_LIMIT), exclude: exclude, country: country, overseas: '1', noprice: '1' })
       .then((r) => {
         if (!r || !r.ok || !r.products || !r.products.length) return;
         const grid = host.querySelector('[data-pawscout-grid]');
@@ -229,7 +218,8 @@
       content.appendChild(img);
     }
     content.appendChild(el('h2', 'pawscout-title', p.title));
-    content.appendChild(el('p', 'pawscout-price', p.variants && p.variants.length > 1 ? 'From ' + supplierMoney(p.priceFrom, p.currency) : supplierMoney(p.priceFrom, p.currency)));
+    // No price here either (owner, 2026-12-03): `priceFrom` is ignored, and the product page,
+    // priced per size, shows the first price.
     if (p.variants && p.variants.length > 1) {
       const list = el('p', 'pawscout-variants', p.variants.length + ' options: ' + p.variants.slice(0, 6).map((v) => v.name).join(', ') + (p.variants.length > 6 ? '…' : ''));
       content.appendChild(list);
