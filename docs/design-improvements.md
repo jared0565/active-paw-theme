@@ -2078,7 +2078,7 @@ The PawScout worker now prices each size on the product page (the pricing sync).
   - The preview builds no price line; `priceFrom` is ignored.
   - `supplierMoney` had no caller left and is removed. `shopMoney` stays: the basket add-on cards print Shopify's own prices with it.
   - `noprice` is not sent to `/apps/pawscout/product`: the worker's contract defines it for the search only.
-- **`assets/theme.css`:** the `.pawscout-price` rule, now unused, is removed. The card body is a grid with a 9px gap, so a missing row leaves no hole and no other CSS changes.
+- **`assets/theme.css`:** the `.pawscout-price` rule, now unused, is removed. A supplier card's body becomes a column with its button at the foot (`.pawscout-ghost .commerce-card-body` flex column, `.commerce-card-action` `margin-top: auto`). The card body was a stretched grid, and the CI preview pictures showed what that did without the price row. A local card beside a taller overseas card (390px, run 47007146792) spread its spare height between title and button, so its button floated about 40px under the title and out of line with its neighbour's. Now title and note stay at the top and the buttons line up across the row.
 - **Callers:** the search is the only caller. Graphite lists four callers of `proxyGet` (`decision_grade`): the search, the preview, the import poll and the add-ons. A literal search of every asset and Liquid file finds no other request to the proxy; `assets/theme.js` only links to the native `/search?q=` page. There is no autocomplete or suggestions caller.
 - **Out of scope, unchanged:** the store's own cards (Liquid), the add-on cards and the product page keep their prices.
 - **`tests/independence.cjs`:**
@@ -2096,7 +2096,7 @@ The PawScout worker now prices each size on the product page (the pricing sync).
 - **Local harness (Chromium):** a stand-in search page loads `pawscout.js` and `theme.css`, with stand-in worker answers that carry prices.
   - With the live `pawscout.js` (the control) it FAILS: no `noprice` on the request, a price row on all three cards ("£47.99", "USD 17.99", "£27.99") and "From £12.50" in the preview.
   - With the branch it passes: `noprice=1` with every earlier parameter, no price on any card or in the preview, the stand-in native cards keep £24.99 and £31.50, and no page errors.
-  - The grid was looked at, at 1280px and 390px: title, note, button, and no gap where the price was.
+  - The grid was looked at, at 1280px and 390px: title, note, button, and no gap where the price was. The first CI preview run's pictures then showed the stretched-grid gap described above. The column layout was checked in the harness with four cards (overseas last, as in CI), and at both widths the buttons line up.
 - **Gates run locally:** `npx eslint .` (clean), `shopify theme check --fail-level warning` (69 files, no offences) and the unit tests (37, OK).
 - The CI preview run on an unpublished preview theme is the reading of record. The live dry run should fail the new checks, because live still prints prices.
 
