@@ -102,25 +102,60 @@ const check = (rec, name, ok, detail, hard = true) => {
 // most 75 s) and is asked once more, and is recorded like a refused page load. The waits share one
 // budget per run, so a bad day cannot run the job past its timeout; once it is spent, a refusal is
 // recorded and not retried.
+// A request that gets no answer at all (Playwright's 30 s timeout, a reset connection) is refused
+// too. It used to throw past every caller and end the run with exit 2 and no report: on
+// 2026-12-03 run 47107940366 lost its whole blocked mode to one product lookup that timed out
+// (Entry 67). It is now recorded with status null and the error, and asked once more after
+// RETRY_PAUSE_MS from the same budget. A second non-answer hands the caller NO_ANSWER, a stand-in
+// whose status is null and whose body is empty, so the checks built on that request fail one by
+// one and the run still finishes.
 const REQUEST_PAUSE_CAP_MS = 75000;
 let requestPauseBudgetMs = 150000;
+// Controls (Entry 67): INJECT_REQUEST_TIMEOUT=once makes the run's first background request time
+// out once, so its retry answers and the run must pass; =twice makes the retry time out too, so
+// the run must finish with that request's checks failed and a report written, never exit 2.
+let injectedTimeouts = { once: 1, twice: 2 }[process.env.INJECT_REQUEST_TIMEOUT] || 0;
+function sendRequest(context, method, url, options) {
+  if (injectedTimeouts > 0) {
+    injectedTimeouts -= 1;
+    const e = new Error(`apiRequestContext.${method}: Timeout 30000ms exceeded. (injected by INJECT_REQUEST_TIMEOUT)`);
+    e.name = 'TimeoutError';
+    return Promise.reject(e);
+  }
+  return context.request[method](url, options);
+}
+const NO_ANSWER = Object.freeze({
+  ok: () => false,
+  status: () => null,
+  headers: () => ({}),
+  text: async () => '',
+  json: async () => null,
+});
+// Resolves to the response, or to { error } when the request got no answer.
+const sendOrError = (context, method, url, options) =>
+  sendRequest(context, method, url, options).catch((e) => ({ error: `${e.name || 'Error'}: ${String(e.message || e).split('\n')[0]}`.slice(0, 160) }));
 async function backgroundRequest(context, label, method, url, options) {
-  let r = await context.request[method](url, options);
-  const status = r.status();
-  if (status !== 429 && status < 500) return r;
-  const h = r.headers();
+  let r = await sendOrError(context, method, url, options);
+  const status = r.error ? null : r.status();
+  if (!r.error && status !== 429 && status < 500) return r;
+  const h = r.error ? {} : r.headers();
   const after = Number(h['retry-after']);
   const pauseMs = Math.min(Number.isFinite(after) && after > 0 ? after * 1000 : RETRY_PAUSE_MS, REQUEST_PAUSE_CAP_MS);
   const refused = { page: `${label} (background request)`, url, status, at: new Date().toISOString(), pauseMs, headers: {}, retryStatus: null };
+  if (r.error) refused.error = r.error;
   for (const k of REFUSAL_HEADERS) if (h[k]) refused.headers[k] = h[k].slice(0, 120);
   results.retries.push(refused);
   if (pauseMs > requestPauseBudgetMs) {
     refused.notRetried = `the run's pause budget has ${requestPauseBudgetMs / 1000} s left`;
-    return r;
+    return r.error ? NO_ANSWER : r;
   }
   requestPauseBudgetMs -= pauseMs;
   await new Promise((resolve) => setTimeout(resolve, pauseMs));
-  r = await context.request[method](url, options);
+  r = await sendOrError(context, method, url, options);
+  if (r.error) {
+    refused.retryError = r.error;
+    return NO_ANSWER;
+  }
   refused.retryStatus = r.status();
   return r;
 }
@@ -1591,8 +1626,9 @@ function finish() {
   // A retried refusal passes the run, so it is printed where a reader of a green run sees it:
   // the log, and on GitHub a warning on the run's summary page.
   for (const r of results.retries) {
-    const then = r.notRetried ? `not retried (${r.notRetried})` : `then ${r.retryStatus === null ? 'no response' : r.retryStatus} after ${r.pauseMs / 1000} s`;
-    const line = `${r.page} answered ${r.status} at ${r.at}, ${then} (${Object.entries(r.headers).map(([k, v]) => `${k}: ${v}`).join('; ') || 'no identifying headers'})`;
+    const then = r.notRetried ? `not retried (${r.notRetried})` : `then ${r.retryError ? `no answer again (${r.retryError})` : (r.retryStatus === null ? 'no response' : r.retryStatus)} after ${r.pauseMs / 1000} s`;
+    const first = r.error ? `gave no answer (${r.error})` : `answered ${r.status}`;
+    const line = `${r.page} ${first} at ${r.at}, ${then} (${Object.entries(r.headers).map(([k, v]) => `${k}: ${v}`).join('; ') || 'no identifying headers'})`;
     console.log(`     refused    ${line}`);
     if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Storefront refused a request (${MODE})::${line}`);
   }
