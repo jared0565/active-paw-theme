@@ -2216,3 +2216,32 @@ Docs only; no theme file changes.
 
 ### Files touched
 - `docs/theme-production-grade-prd.md`, `docs/HANDOVER.md`, `docs/design-improvements.md`.
+
+## Entry 67 - 2026-12-03: The store check survives a request that gets no answer
+
+Test script and docs only; no theme file changes.
+
+### What was wrong
+- `backgroundRequest()` in `tests/independence.cjs` waits and asks once more when the storefront answers 429 or 5xx. A request that got no answer at all threw Playwright's `TimeoutError` past every caller, so the whole run ended with exit 2 and wrote no report for that mode.
+- It happened on 2026-12-03 after the PR #43 merge. In run 47107940366, attempt 1, one product lookup (`GET /products/<handle>.js`) timed out after 30 s about 50 s into the blocked mode, and the blocked mode was lost: no `independence-blocked.json`, one picture. That run came from the tag push, which is a dry run and cannot fail the job, so it still showed green. The same timeout in a scheduled run from `shopify-deploy` would fail it and open a false issue.
+- The run beside it on the same commit (47107859457) was clean, and attempt 2 of 47107940366 read blocked 249/250 and control 250/250 with no retries. So it was a slow moment on the storefront, not the theme.
+
+### What changed
+- **`tests/independence.cjs`:**
+  - A background request that gets no answer is recorded like a refusal, with status null and the error, and asked once more after `RETRY_PAUSE_MS` (15 s), from the same pause budget as a 429.
+  - If the second try gets no answer either, or the budget is spent, the caller gets `NO_ANSWER`: a stand-in whose `ok()` is false, whose `status()` is null and whose body is empty. Every caller already handles a failed status, so only the checks built on that request fail, and the run finishes and writes its report.
+  - The refusal printout says "gave no answer (...)" and "no answer again (...)" for these, instead of "answered null".
+  - Two controls: `INJECT_REQUEST_TIMEOUT=once` makes the run's first background request time out once (the run must pass), and `INJECT_REQUEST_TIMEOUT=twice` makes its retry time out too (the run must finish with exit 1 and a report, never exit 2).
+- Page loads are not changed: `visit()` already catches a navigation timeout and records it as `navigationError`, so a slow page fails its own checks without ending the run.
+
+### How it was checked
+All against live with `ONLY=share` (four background requests), on 2026-12-03:
+- **Before the fix**, with only the controls added: `once` and `twice` both ended with exit 2 and the injected `TimeoutError`, the same shape as the CI run. Without a control the run passed 8/8.
+- **After the fix:**
+  - `once`: exit 0, 8/8, and the log shows "product list (background request) gave no answer (TimeoutError ...), then 200 after 15 s".
+  - `twice`: exit 1, report written, 4/5. The one failure is "the products list answered :: /products.json status null", and the log shows "no answer again".
+  - no control: exit 0, 8/8.
+- `npx eslint .` and `python -m unittest discover -s tests -t .` (37 tests) pass.
+
+### Files touched
+- `tests/independence.cjs`, `docs/design-improvements.md`.
