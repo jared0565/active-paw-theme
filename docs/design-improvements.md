@@ -2120,3 +2120,44 @@ The PawScout worker now prices each size on the product page (the pricing sync).
 
 ### Files touched
 - `package-lock.json`, `docs/design-improvements.md`.
+
+## Entry 64 - 2026-12-03: The trust strip stops scrolling on phones
+
+The owner's answer to the question Entry 60 left open ("yes"): the trust strip, like the announcement bar, no longer moves by itself on phones. It appears on the home, blog, collection, product and search pages.
+
+### What was wrong
+- The trust strip's five cards were rendered twice, and the track looped `translateX(0 -> -50%)` every 32 s at every width. It paused only on a mouse hover, which a touch visitor does not have. Moving content that starts by itself, lasts more than 5 s and can't be paused fails WCAG 2.2.2 (Level A), the same finding as Entry 60.
+- Screen readers met all five cards twice, because the second copy was not hidden from them.
+- On phones each card was 425px wide, wider than a 390px screen. The text column was `minmax(220px, 1fr)` with no cap, and below 620px a 300px floor applied. So a card was never whole on screen, and in WebKit the last card could not be scrolled fully into view.
+- Measured in a local harness with the live CSS and markup (Chromium and WebKit, at 900, 768, 390 and 320px): the first card moved about 96px every 1.5 s, and the left edge fade lay over the first card.
+
+### What changed
+- **`sections/trust-bar.liquid`:** each copy of the cards sits in a `.trust-set`. The second copy is `.trust-set.trust-dup`, with `aria-hidden="true"`; the cards hold no links or buttons.
+- **`assets/theme.css`:**
+  - `.trust-set { display: contents; }`, so on desktop the track lays out the same ten cards as before and the loop is unchanged, with its hover pause.
+  - **At 900px and below** (the announcement bar's breakpoint):
+    - The track does not animate. It scrolls sideways with a hidden scrollbar, `overscroll-behavior-x: contain` and `scroll-snap-type: x proximity`, and each card snaps to its start.
+    - The copy is not shown, so the visitor swipes through the five cards once.
+    - The edge fades are gone.
+    - Each card is `min(340px, 100vw - 72px)` wide, with its text column free to shrink and its two lines centred together, so its text wraps and the next card peeks in at the right. That is 318px on a 390px phone and 248px at 320px.
+  - **Removed:** the old `.trust-card { min-width: 300px; }` at 620px and below. It applied only inside the new rule's range, and coming later in the file it overrode the new width.
+  - **With reduced motion, at any width:** the copy is not shown either. The existing reduced-motion rule already made the track scroll.
+- **`tests/independence.cjs`:** the home visit checks the strip in two ways.
+  - **On desktop (1280px):** the loop is still there with ten cards laid out, and the copy is hidden from screen readers.
+  - **At 900, 390 and 320px:**
+    - the first card has not moved after 1.5 s and there is no animation;
+    - five cards are laid out, and the first starts inside the bar with no fade over it;
+    - scrolling the strip brings the end of its last card into the visible bar.
+
+### How it was checked
+- **Local harness:** the section's markup with the real `theme.css`, in Chromium (keeping a classic scrollbar, as CI does) and WebKit, at 900, 768, 390 and 320px, with and without reduced motion.
+  - **Live CSS and markup (the control):** FAILS everywhere: moving, ten cards, first card under the fade, last card out of reach, and the copy not hidden from screen readers.
+  - **The branch:** passes at every width in both engines, with nothing scrolling the page sideways.
+  - The desktop check reads five cards under reduced motion, as designed: there the copy is hidden and nothing moves.
+  - The first branch version left the cards at 425px. WebKit then failed at 390px (the last card out of reach), and the picture showed the first card's text cut off at the screen edge. Hence the width cap and the removal of the 300px floor.
+- Looked at in pictures at 900 and 390px.
+- **Gates:** `npx eslint .` (clean), `shopify theme check --fail-level warning` (69 files, no offences) and the unit tests (OK).
+- The CI preview run is the reading of record. The live dry run should fail the new checks.
+
+### Files touched
+- `sections/trust-bar.liquid`, `assets/theme.css`, `tests/independence.cjs`, `docs/design-improvements.md`.
