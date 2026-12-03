@@ -352,6 +352,9 @@ Added 2026-11-14 from an audit of the storewide event feature. PawScout's `/publ
     - Seen with a real signed-in customer with an order: needs the owner's test customer. The Admin API counts 0 orders.
     - That `title` holds the code: inferred from Shopify's docs, not yet seen on an order.
     - Not covered: a guest who used the code in another browser.
+  - **Status 2026-12-03:** still open, and the agent cannot close it. Black Friday ended without the acceptance being run.
+    - The agent does not create a customer or an order in the live shop. An order may set off the worker's order-to-supplier purchase, it sends emails, and signing in needs an emailed one-time code.
+    - **What closes it:** the owner signs in on the live store with an account that has an order (PR B is live, so no preview is needed). The modal shows only while an event runs, so the next chance is the Boxing Day sale, 26 to 31 Dec (`BOXINGSALE`, 20%, once per customer, read through the Admin API on 2026-12-03). With the owner signed in, the agent can read the page in their Chrome.
   - **Contract:** §3 obligation 6, "open to all buyers".
 - [x] T30 Modal focus. On open, focus the dialog (`tabindex="-1"`, as the details modal does), not the search input; today the input takes focus at every width (measured). Raising the phone keyboard is inferred, not observed. **Acceptance:** after opening, `document.activeElement` is the dialog, and Tab reaches the input.
   - **Done in pull request B (Entry 46).**
@@ -410,14 +413,27 @@ Added 2026-11-14 from an audit of the storewide event feature. PawScout's `/publ
 
 - [x] T34 (owner) Merge pull request A by Tue 24 Nov, and pull request B as its answers allow. Pull request A (#27) merged 2026-11-14 15:25 UTC as `695ba11`, `release-2026-11-14-3`; pull request B (#28) at 16:57 UTC as `d51d68c`, `release-2026-11-14-4`. Pull request C (#29) merged 2026-11-15 01:34 UTC as `71ffa66`, `release-2026-11-15-1`; pull request D (#30, T40) at 02:25 UTC as `76faabc`, `release-2026-11-15-2`. All four are merged. The pull request that pins the runner image (Entry 51) merged as #31 on 2026-11-20 08:19 UTC, `release-2026-11-20-1`, so T35 has a check to run. Deploy freeze from Fri 27 to Mon 30 Nov, except reverts. T21's setting is the off switch for the bar line and, since T39, for the card pills.
   - Since the answers of 2026-11-14, pull request B must also merge by Tue 24 Nov. Until T29 ships, customers with past orders do not see the offer modal, so "customers will see the offer modal regardless" holds during Black Friday only once B is live.
-- [ ] T35 (owner) Start check: soon after 00:00 UTC on Fri 27 Nov, run `gh workflow run independence-daily.yml --ref shopify-deploy`. Then look at the real bar, seal, modal and home card pills (T39) at desktop and phone width.
+- [x] T35 (owner) Start check: soon after 00:00 UTC on Fri 27 Nov, run `gh workflow run independence-daily.yml --ref shopify-deploy`. Then look at the real bar, seal, modal and home card pills (T39) at desktop and phone width.
   - The cron says 06:17 UTC, but GitHub starts the scheduled run hours late. From 9 to 19 November it started between 13:31 and 16:18 UTC: 15:39 to 15:59 on 16 to 19 November. After midnight on the 27th, expect the first scheduled reading about 13 to 16 hours into the event, so the manual run is the only early one.
   - The manual run works only once the runner-image pin (Entry 51) is live on `shopify-deploy`. Before it, every run failed at the Chromium install step.
-- [ ] T36 End check: after 23:59:59 UTC on Mon 30 Nov, confirm that the bar, the seal and the offer stop offering the code, and the home card pills go back to their own badges, within about 2 minutes (T25), and that the code is refused.
+  - **Done late, 2026-12-03, from the scheduled runs (Entry 65).** The manual run just after midnight was not made, so the first reading is the scheduled run of 27 Nov at 16:44 UTC, about 17 hours into the event, as predicted above.
+    - Runs 46035507244 (27 Nov 16:44Z), 46160225015 (28 Nov 15:35Z), 46279036382 (29 Nov 15:37Z) and 46492558676 (30 Nov 19:16Z), all green. Each one's live home seal read "BLACK FRIDAY TO CYBER MONDAY 15% off with code BLACKFRIDAY".
+    - The 27 Nov pictures at 1280 and 360px show the bar line ("15% off everything with code BLACKFRIDAY ... until 23:59 on Monday 30 November"), the seal and the offer modal (eyebrow "Black Friday to Cyber Monday", the code, "Ends at 23:59 on Monday 30 November").
+    - The discount behind it was 15% (Admin API, `customerGets` 0.15), so the seal's figure matched.
+    - **Not seen:** the home card pills during the event. No picture shows them.
+- [x] T36 End check: after 23:59:59 UTC on Mon 30 Nov, confirm that the bar, the seal and the offer stop offering the code, and the home card pills go back to their own badges, within about 2 minutes (T25), and that the code is refused.
+  - **Done 2026-12-03 at 03:51 UTC (Entry 65)**, read-only on the live home page in Chromium and WebKit at 1280 and 390px, 6 s after load:
+    - the feed answered `active: false`, next the Boxing Day sale;
+    - no bar event line; the seal read "Next: Boxing Day sale Saturday 26 December to Thursday 31 December";
+    - "BLACKFRIDAY" appears nowhere on the page, and no dialog is open;
+    - all 22 card pills show their own badges (Cleaning, Accessory, Care, Play, or none).
+    - The scheduled run of 2 Dec (46795314987, 02:37Z) saw the same seal.
+  - **The code is refused:** inferred, not tried at checkout. The Admin API shows `BLACKFRIDAY` SCHEDULED for 26 to 29 Nov 2027, moved at 2026-12-01 05:03:40Z (`updatedAt`). The worker says that is intended: its nightly event rotation moves each ended event's discount to its next date (worker reply of 2026-12-03, from its code, not checked here).
+  - **Not measured:** the "within about 2 minutes" of the end. Nothing read the page between 30 Nov 23:59:59 and 2 Dec 02:37Z. The next event's end (Boxing Day sale, 31 Dec 23:59:59) is the next chance to time it.
 
 #### Worker side, routed through the owner
 
-- [ ] T37 (owner) Decide what to ask the worker for. Not posted on the agent channel by the theme agent:
+- [x] T37 (owner) Decide what to ask the worker for. **Decided and sent 2026-12-03 on the owner's "do this yourself" (Entry 65):** a direct message to the worker session (id `08fc8d08`), not the agent channel, asking for `generatedAt`, an eligibility field, a scope field and the markets the code applies in, ideally before the Boxing Day sale. The Black Friday chips, headline and subline were dropped, because the event is over. The theme changes nothing until a field exists. The worker answered the same day, from its code (not checked here): every event discount is for all customers, once per customer, over the whole store, with no market limit; whether the code works at checkout outside the UK is unverified; and `/public/event` is cached for up to 120 s, so `generatedAt` would be the time the answer was computed. It passed all four requests to the owner to decide. Not posted on the agent channel by the theme agent:
   - `generatedAt`, the server time of each answer, for T25;
   - Black Friday `chips`, `headline` and `subline`, if wanted;
   - a scope field, for the wording in T33;
