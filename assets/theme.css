@@ -3249,7 +3249,6 @@ body.contact-modal-open { overflow: hidden; }
 .pawscout-loading { color: var(--muted); font-size: 15px; margin: 8px 0; }
 .pawscout-image { width: 100%; max-height: 320px; object-fit: contain; border-radius: 12px; background: var(--surface); }
 .pawscout-title { margin: 4px 0 0; font-size: 22px; font-weight: 900; }
-.pawscout-price { margin: 0; font-size: 20px; font-weight: 800; color: var(--ink); }
 .pawscout-variants { margin: 0; color: var(--muted); font-size: 14px; }
 .pawscout-desc { margin: 0; color: var(--ink); font-size: 14px; line-height: 1.5; }
 .pawscout-ship { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
@@ -3259,6 +3258,11 @@ body.contact-modal-open { overflow: hidden; }
 .pawscout-overseas,
 .commerce-card .pawscout-overseas { display: block; min-height: 0; margin: 0; overflow: visible; -webkit-line-clamp: none; color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1.4; }
 .pawscout-ship.pawscout-overseas { margin-top: 4px; }
+/* A supplier card has no price (Entry 62): title, overseas note when it has one, button. Its body is
+   a column with the button at the foot, so a card beside a taller one (an overseas note) keeps its
+   title and note together at the top instead of a stretched grid spreading the space between them. */
+.pawscout-ghost .commerce-card-body { display: flex; flex-direction: column; }
+.pawscout-ghost .commerce-card-action { margin-top: auto; }
 .pawscout-action { margin-top: 8px; }
 .pawscout-cta { width: 100%; }
 body.pawscout-lock { overflow: hidden; }
