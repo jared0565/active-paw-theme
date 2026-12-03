@@ -145,7 +145,7 @@ Ordered. Each task names its files and its acceptance check. Tasks marked (owner
 
 ### Deployed after phase 4
 
-Every pull request below was merged by the owner into `shopify-deploy` (the merge is the deploy), tagged, and followed by a green post-deploy independence run against live. Read from GitHub and the tags on 2026-09-24, 2026-10-01, 2026-11-14 and 2026-11-15; the change behind each is the named entry in `docs/design-improvements.md`.
+Every pull request below was merged into `shopify-deploy` on the owner's go (the merge is the deploy), tagged, and followed by a green post-deploy independence run against live. Read from GitHub and the tags on 2026-09-24, 2026-10-01, 2026-11-14, 2026-11-15, 2026-11-20 and 2026-12-03; the change behind each is the named entry in `docs/design-improvements.md`.
 
 | PR | Merged (UTC) | Merge commit | Tag | Post-deploy run | What |
 |---|---|---|---|---|---|
@@ -171,8 +171,16 @@ Every pull request below was merged by the owner into `shopify-deploy` (the merg
 | #32 | 2026-11-20 11:38 | `55b9a45` | `release-2026-11-20-2` | 44729299504 | Form fields show their edge at 3 to 1 (`--field-line`) (Entry 54) |
 | #33 | 2026-11-20 12:52 | `e5a3cbc` | `release-2026-11-20-3` | 44739531323 | The footer's Affiliates link goes straight to the application form; `/pages/affiliates` is retired (Entry 55) |
 | #34 | 2026-11-20 13:48 | `df36c2c` | `release-2026-11-20-4` | 44747704882 | The independence run sorts page errors by stack: Shopify's telemetry errors are counted, not failed (Entry 56) |
+| #35 | 2026-11-20 14:43 | `1c4bd47` | `release-2026-11-20-5` | 44756301175 | Docs: this table names #31 to #34 (Entry 57) |
+| #36 | 2026-11-20 18:32 | `c1fbeae` | `release-2026-11-20-6` | 44793838982 | The footer's bottom padding is added to, not replaced by, the notch inset (Entry 58) |
+| #37 | 2026-11-20 20:16 | `c6da451` | `release-2026-11-20-7` | 44809899957 | The affiliate application form has its own title in shared-link previews (Entry 59) |
+| #38 | 2026-11-20 23:08 | `1c4f47b` | `release-2026-11-20-8` | 44834661192 | The announcement bar no longer scrolls by itself on phones; visitors swipe it (Entry 60) |
+| #39 | 2026-11-21 01:49 | `e048a80` | `release-2026-11-21-1` | 44852503578 | The affiliate application form describes the programme in search results and shared-link previews (Entry 61) |
+| #40 | 2026-12-03 01:28 | `cee530c` | `release-2026-12-03-1` | 47011836858 | Supplier cards and their preview show no price (Entry 62); dev tooling: cross-spawn 7.1.2 (Entry 63) |
+| #41 | 2026-12-03 02:37 | `de63b03` | `release-2026-12-03-2` | 47021239968 | The trust strip stops scrolling on phones; visitors swipe it (Entry 64) |
+| #42 | 2026-12-03 10:38 | `15f1556` | `release-2026-12-03-3` | 47088092070 | Dev tooling: ws 8.23.1 for miniflare; the Black Friday checks T35 to T37 written up (Entry 65) |
 
-Number 16 is an issue, not a pull request: a daily run that failed on the browser's message about a Shopify response header, now classified as platform text; closed. Open: issue #18, the storefront answering 503 to one page load from the GitHub runner (three times on 2026-09-23, a different page each time). Since #19 the run asks for a 5xx page once more after 15 s and records the refusal with the headers that say who refused it; the first record (run 35966224773, 2026-09-24) was a 503 with `retry-after: 73`, an `x-request-id` and no `cf-mitigated`, which points at Shopify throttling the runner rather than an edge block. Since #23 the background requests are retried and recorded the same way. The issue stays open until a few more records agree. Its comments from 16 to 19 November are not refusals: those runs failed before checking anything, because the runner image could not install Chromium (Entry 51).
+Number 16 is an issue, not a pull request: a daily run that failed on the browser's message about a Shopify response header, now classified as platform text; closed. Issue #18 (closed 2026-12-03): the storefront answering 503 to one page load from the GitHub runner (three times on 2026-09-23, a different page each time). Since #19 the run asks for a 5xx page once more after 15 s and records the refusal with the headers that say who refused it; the first record (run 35966224773, 2026-09-24) was a 503 with `retry-after: 73`, an `x-request-id` and no `cf-mitigated`, which points at Shopify throttling the runner rather than an edge block. Since #23 the background requests are retried and recorded the same way. Its comments from 16 to 19 November are not refusals: those runs failed before checking anything, because the runner image could not install Chromium (Entry 51). It was closed on 2026-12-03 with an evidence comment: the runner is pinned to `ubuntu-24.04` since #31, and the eleven scheduled runs from 21 November to 2 December all passed (the latest, run 46795314987, retried nothing in either mode). A future failure opens a new issue.
 
 ### Phase 5: storewide events before Black Friday
 

@@ -2197,3 +2197,22 @@ The owner's "finish it" (2026-12-03) replaced their earlier "wait for a fix" on 
 
 ### Files touched
 - `package.json`, `package-lock.json`, `docs/theme-production-grade-prd.md`, `docs/design-improvements.md`.
+
+## Entry 66 - 2026-12-03: The deployed table names #35 to #42
+
+Docs only; no theme file changes.
+
+### What changed
+- **`docs/theme-production-grade-prd.md`:**
+  - the deployed table gains #35 to #42;
+  - its introduction says the merges happened on the owner's go (the agent ran the merge script for some of them), and names the reading dates 2026-11-20 and 2026-12-03;
+  - the note under the table no longer calls issue #18 open: it was closed on 2026-12-03, and the note says why.
+- **`docs/HANDOVER.md`:** the banner names #31 to #42, the last tag `release-2026-12-03-3` (merge `15f1556`), and the state of T29 and T35 to T37.
+
+### How it was checked
+- Merge times and commits were read with `gh pr view` for #35 to #42. Each tag was resolved with `git rev-parse <tag>^{commit}` and equals its merge commit.
+- The post-deploy runs are the `workflow_run` runs of `independence-daily` on each merge commit, read with `gh run list`; all eight concluded `success`.
+- Issue #18: `gh issue view 18` reads CLOSED (completed) at 2026-12-03T00:20:28Z; `gh run list --event schedule` shows the scheduled runs of 21 November to 2 December all `success`.
+
+### Files touched
+- `docs/theme-production-grade-prd.md`, `docs/HANDOVER.md`, `docs/design-improvements.md`.
