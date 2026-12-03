@@ -2102,3 +2102,21 @@ The PawScout worker now prices each size on the product page (the pricing sync).
 
 ### Files touched
 - `assets/pawscout.js`, `assets/theme.css`, `tests/independence.cjs`, `docs/design-improvements.md`.
+
+## Entry 63 - 2026-12-03: Dev tooling: cross-spawn 7.1.2
+
+### What was wrong
+- Aramid's pre-push gate blocked the push of Entry 62 on a newly published advisory, GHSA-ghv9-86vm-4v8m (critical: command injection on Windows when spawning batch files, cross-spawn 7.0.0 to 7.0.6). The lockfile held cross-spawn 7.0.6, which `eslint` pulls in. It is dev tooling only; nothing of it reaches the theme.
+
+### What changed
+- **`package-lock.json`:** cross-spawn 7.0.6 to 7.1.2 (`npm update cross-spawn`), inside eslint's own `^7.0.6` range. No other package moves. `npm audit fix` was tried first and rejected: it also moved wrangler from 4.156.0 to 4.170.0 and every workerd binary, without fixing anything more.
+
+### Left open, for the owner
+- GHSA-37g9-w4hg-h9qr (high: ws memory exhaustion through unbounded automatic pong responses, ws 8.0.0 to 8.22.2) reaches the lockfile through wrangler's miniflare, which pins ws 8.21.0. Even the newest wrangler (4.170.0, miniflare 5.20261129.0-beta) still pins it, so no upstream fix exists yet. It is a WARN finding: it blocked the first push only as new, and the gate now counts it as baseline. wrangler is a local dev tool; it is not used by the theme or by CI.
+
+### How it was checked
+- `npm ls cross-spawn` shows 7.1.2 under eslint. `npm ci --dry-run` accepts the lockfile, and `npx eslint .` is clean.
+- `aramid check --gate pre-push --range` before the change: cross-spawn STILL BLOCKING; the result after it is quoted in the pull request.
+
+### Files touched
+- `package-lock.json`, `docs/design-improvements.md`.
