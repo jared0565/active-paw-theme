@@ -104,7 +104,9 @@
   {%- endcomment -%}
   {%- comment -%} data-money-sample: how this storefront prints money in the visitor's currency,
       so pawscout.js builds prices that read like Liquid's own (add-on cards). {%- endcomment %}
-  <body data-storewide-event-src="{{ pawscout_origin }}/public/event" data-money-sample="{{ 1234567 | money | strip_html | escape_once }}">
+  {%- comment -%} data-market-handle: the visitor's market (e.g. gb), so theme.js shows an event
+      only in the markets the feed's `markets` field names (Entry 68). {%- endcomment %}
+  <body data-storewide-event-src="{{ pawscout_origin }}/public/event" data-market-handle="{{ localization.market.handle | escape }}" data-money-sample="{{ 1234567 | money | strip_html | escape_once }}">
     <a class="skip-link" href="#MainContent">Skip to content</a>
     {% section 'announcement-bar' %}
     <div class="sticky-header-stack">

@@ -744,7 +744,12 @@ document.addEventListener('click', (event) => {
 // dates only, never a code or a percentage ahead of time). The hero seal, the
 // announcement bar line, the welcome offer modal and the install pill share
 // ONE fetch per page view. The worker answers with Cache-Control max-age=120
-// (measured 2026-11-14), so a browser may reuse an answer for two minutes.
+// (measured 2026-11-14), so a browser may reuse an answer for two minutes, and
+// the worker itself may serve an answer computed up to 10 minutes earlier
+// (stated by the worker 2026-12-03; the feed's generatedAt is that compute
+// time). The theme does not read generatedAt: a running event is hidden at its
+// endsAt by this device's clock (storewideEventEnded), whatever the feed's age.
+// A new event can therefore appear up to about 12 minutes after it starts.
 // Resolves to null when the feed is unreachable, slow (3 s cap) or not a JSON
 // object, so a failure can never paint anything: every surface keeps its
 // server-rendered state.
@@ -789,12 +794,34 @@ const storewideEventEnded = (event) => {
   const end = eventTime(event.endsAt);
   return end !== null && Date.now() >= end;
 };
-// A running event is trusted only with a code, and only until its end.
-const storewideEventRunning = (event) => Boolean(event) && event.active === true && Boolean(eventText(event.code)) && !storewideEventEnded(event);
+// Which markets an event's discount works in (feed field `markets`, Entry 68).
+// "all" means every market. A list of market handles means only those: the
+// event shows only when the list holds this page's market, which Liquid writes
+// on <body> as data-market-handle (localization.market.handle, e.g. "gb";
+// handles are compared trimmed and lowercased). Anything else - the key absent,
+// another string, a list with no usable handle (an empty list included), or a
+// page that states no market - is unknown, and unknown keeps the behaviour from
+// before the field existed: the event shows. So the rule only ever hides an
+// offer the feed positively limits to other markets.
+const pageMarketHandle = () => {
+  const host = document.querySelector('[data-market-handle]');
+  return host ? eventText(host.getAttribute('data-market-handle')).toLowerCase() : '';
+};
+const storewideEventInMarket = (event) => {
+  const markets = event.markets;
+  if (!Array.isArray(markets)) return true;
+  const handles = markets.map((m) => eventText(m).toLowerCase()).filter(Boolean);
+  const here = pageMarketHandle();
+  if (!handles.length || !here) return true;
+  return handles.includes(here);
+};
+// A running event is trusted only with a code, only until its end, and only in
+// a market its discount works in.
+const storewideEventRunning = (event) => Boolean(event) && event.active === true && Boolean(eventText(event.code)) && !storewideEventEnded(event) && storewideEventInMarket(event);
 const storewideEventNext = (event) => {
   const next = event && event.next;
   if (!next || typeof next !== 'object' || !eventText(next.name)) return null;
-  return storewideEventEnded(next) ? null : next;
+  return storewideEventEnded(next) || !storewideEventInMarket(next) ? null : next;
 };
 const storewidePctOff = (event) => {
   const pct = Number(event.pctOff);

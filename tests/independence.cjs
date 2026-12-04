@@ -1180,6 +1180,8 @@ async function eventSurfaces(browser) {
   }, false, eventStandIn(runningEvent({ endsAt: ends })), { keepConsentBanner: true });
   await fresh.close();
 
+  await eventMarkets(browser);
+
   // Shopify's banner and consent API blocked, as a privacy blocker does (both are served from the
   // shop's own /cdn/shopifycloud/, measured 2026-11-14): the theme cannot learn whether a banner
   // waits, so the offer stays closed in every region (fails closed, the accepted trade-off).
@@ -1221,6 +1223,11 @@ async function eventSurfaces(browser) {
           if (typeof body.next !== 'object' || !str(body.next.name)) problems.push('next.name');
           for (const k of ['startsAt', 'endsAt']) if (k in body.next && !iso(body.next[k])) problems.push(`next.${k}`);
         }
+        // markets (Entry 68): "all" or a non-empty list of market handles, wherever it is sent.
+        const marketsOk = (m) => m === 'all' || (Array.isArray(m) && m.length > 0 && m.every(str));
+        if ('markets' in body && !marketsOk(body.markets)) problems.push('markets');
+        if (body.next && typeof body.next === 'object' && 'markets' in body.next && !marketsOk(body.next.markets)) problems.push('next.markets');
+        if ('generatedAt' in body && !iso(body.generatedAt)) problems.push('generatedAt');
       }
       rec.status = r.status();
       rec.feed = body;
@@ -1230,6 +1237,54 @@ async function eventSurfaces(browser) {
     }
     results.pages.push(rec);
   }
+}
+
+// Markets (Entry 68), its own function so ONLY=markets can run it alone.
+async function eventMarkets(browser) {
+  const nextStart = utcDay(10, 0, 0, 0);
+  const nextEnd = utcDay(13, 23, 59, 59);
+  const ends = utcDay(3, 23, 59, 59);
+  // Markets (Entry 68): the feed's `markets` is "all", a list of market handles, or absent. An
+  // event limited to other markets shows nowhere on the page; one whose list holds this page's
+  // market (read from the page, since the runner's market depends on where it runs) shows as
+  // usual; "all" and a list with no usable handle keep today's behaviour. Each visit has its own
+  // code, in its own context, so no earlier offer's "seen" mark can keep a modal closed.
+  const OUT = ['no-such-market'];
+  const marketCtx = await openContext(browser, null, { timezoneId: LONDON });
+  let here = '';
+  await visit(marketCtx, 'event-market-next-other', `${BASE}/`, async (page, rec) => {
+    await servedByPreview(page, rec);
+    here = await page.evaluate(() => { const b = document.querySelector('[data-market-handle]'); return b ? b.getAttribute('data-market-handle').trim() : ''; });
+    check(rec, 'the page states its market (data-market-handle)', Boolean(here), here || 'no data-market-handle');
+    await page.waitForTimeout(1500);
+    const seal = await page.evaluate(readSeal);
+    check(rec, 'a planned event limited to other markets: the seal does not name it', !(seal && !seal.hidden && seal.text.includes('Next:')), seal ? (seal.hidden ? 'hidden' : seal.text) : 'no seal');
+  }, false, eventStandIn({ active: false, next: { key: 'stand-in', name: EVENT_NAME, startsAt: nextStart, endsAt: nextEnd, markets: OUT } }));
+  const marketCase = async (name, code, markets, shown) => {
+    const ctx = await openContext(browser, null, { timezoneId: LONDON });
+    await visit(ctx, name, `${BASE}/`, async (page, rec) => {
+      await servedByPreview(page, rec);
+      await page.waitForTimeout(3500); // past the offer's 3 s trigger
+      const bar = await page.evaluate(readEventBar);
+      const seal = await page.evaluate(readSeal);
+      const modal = await page.evaluate(readModal);
+      const pills = await page.evaluate(readCardPills);
+      const sealOffer = Boolean(seal && !seal.hidden && seal.text.includes(code));
+      const got = `markets ${JSON.stringify(markets)}, page ${here || 'none'}: bar ${bar.visible}, seal ${seal ? (seal.hidden ? 'hidden' : seal.text) : 'none'}, modal ${modal && modal.open}, ${pillSummary(pills)}`;
+      if (shown) {
+        check(rec, `markets ${JSON.stringify(markets)}: the bar line, the seal offer and the offer modal show`, bar.visible && sealOffer && Boolean(modal && modal.open), got);
+      } else {
+        check(rec, `markets ${JSON.stringify(markets)}: no bar line, no seal offer, no offer modal, card pills at their own badges`, !bar.visible && !sealOffer && !(modal && modal.open) && pillsAtOwn(pills), got);
+      }
+    }, false, eventStandIn(runningEvent({ code, endsAt: ends, ...(markets === undefined ? {} : { markets }) })));
+    await ctx.close();
+  };
+  await marketCase('event-market-other', 'MARKETOUT1', OUT, false);
+  // This page's handle, padded and uppercased: the theme compares trimmed and lowercased.
+  await marketCase('event-market-here', 'MARKETHERE1', ['no-such-market', ` ${(here || 'no-handle-read').toUpperCase()} `], true);
+  await marketCase('event-market-all', 'MARKETALL1', 'all', true);
+  await marketCase('event-market-empty', 'MARKETNONE1', [], true);
+  await marketCtx.close();
 }
 
 // The bar line at six widths, in the browser that keeps its scrollbar: as tall as the idle bar at
@@ -1291,6 +1346,13 @@ async function eventBarWidths(browser) {
 
   // ONLY=events runs just the storewide event checks, for iterating on them without asking the
   // storefront for every page (it throttles a machine that asks for many in a row). CI runs all.
+  // ONLY=markets runs just the market checks (Entry 68): five home page visits.
+  if (process.env.ONLY === 'markets') {
+    await eventMarkets(browser);
+    await browser.close();
+    finish();
+    return;
+  }
   if (process.env.ONLY === 'events') {
     await eventSurfaces(browser);
     await browser.close();

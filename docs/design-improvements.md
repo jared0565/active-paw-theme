@@ -2245,3 +2245,35 @@ All against live with `ONLY=share` (four background requests), on 2026-12-03:
 
 ### Files touched
 - `tests/independence.cjs`, `docs/design-improvements.md`.
+
+## Entry 68 - 2026-12-03: A storewide event shows only in the markets its discount works in
+
+Theme change: `assets/theme.js` and `layout/theme.liquid`, with checks in `tests/independence.cjs`.
+
+### What was wrong
+- PawScout's `/public/event` feed now carries `markets` on the running event and on `next` (live from 2026-12-03 21:13Z, as the worker stated; read on live at 22:01Z: `next` = `boxing-day-sale`, `markets: "all"`). The values are `"all"` (no market limit), a list of market handles (the discount works only in those markets), or no key (unknown). The worker does not send a list yet, because it needs a newer Admin API version, but it asked the theme to be ready for one.
+- The theme had no way to tell which market a page was in, so it would have offered a code in every market, including ones where checkout would refuse it.
+
+### What changed
+- **`layout/theme.liquid`:** `<body>` carries `data-market-handle="{{ localization.market.handle | escape }}"`, the visitor's market as Liquid sees it.
+- **`assets/theme.js`:** `storewideEventInMarket()` is checked inside `storewideEventRunning()` and `storewideEventNext()`, so every surface that reads the feed follows it: the hero seal, the bar line, the welcome offer, the home card pills and the install pill's wait.
+  - `"all"`: the event shows.
+  - A list: the event shows only when the list holds this page's market. Handles are compared trimmed and lowercased.
+  - Unknown keeps the behaviour from before the field existed, so the event shows. That covers the key absent, any other value, a list with no usable handle (an empty list included) and a page with no market handle. The rule only ever hides an offer that the feed positively limits to other markets.
+- **`generatedAt`:** the theme does not read it. The worker said the feed is cached for up to 10 minutes on its side, as well as `max-age=120` in the browser, so `generatedAt` is when the answer was computed, not a clock. A running event is still hidden at its `endsAt` by the device clock (T25). The comment above `loadStorewideEvent()` now says that a new event can appear up to about 12 minutes after it starts.
+- **`tests/independence.cjs`:** `eventMarkets()`, run at the end of the event checks and on its own with `ONLY=markets`. Each case gets its own code and its own browser context, so no earlier offer's "seen" mark can keep a modal closed:
+  - `event-market-next-other`: the page states its market, and a planned event limited to `no-such-market` is not named by the seal.
+  - `event-market-other`: a running event limited to `no-such-market` shows no bar line, no seal offer and no offer modal, and the card pills stay at their own badges.
+  - `event-market-here`: a list holding this page's own handle (read from the page, padded and uppercased) shows the bar line, the seal offer and the offer modal.
+  - `event-market-all` and `event-market-empty` (`[]`) show them too.
+  - The real feed's shape check accepts `markets` only as `"all"` or a non-empty list of strings, on the event and on `next`, and `generatedAt` only as an ISO time.
+- The store's market handles are `gb`, `united-states-and-canada`, `european-union` and `australia` (Admin API, 2026-12-03). The UK is `gb`, so a worker list must use the handles, not country words such as `uk`.
+
+### How it was checked
+- **Control, on live before the change** (`BLOCK=0 ONLY=markets node tests/independence.cjs https://activepaw.co.uk`, 2026-12-03): 8/11, with 3 hard failures, all expected. "the page states its market" failed with no `data-market-handle`. The seal named the planned event limited to another market. The running event limited to another market showed everywhere: bar, seal, modal and 22 card pills. The three cases that should show passed.
+- **With the change:** the PR's preview run 47214849544 on commit `909b7a5` (preview theme 214113845586): blocked 298/299 (the miss is the informational affiliate form) and control 300/300, 0 retries. All five market visits pass in both modes. The runner's page market was `gb`, so CI exercises the match on `gb` only.
+- **Control on CI:** the branch-push live run 47214789382 (a dry run, so green) read blocked 257/261 and control 258/261 on live, without the change. The failures are exactly the three market checks above, plus the informational affiliate form in blocked mode.
+- `npx eslint .`, `shopify theme check --fail-level warning` (69 files, no offenses), `python -m unittest discover -s tests -t .` (37 tests) and `node --check` on both scripts pass.
+
+### Files touched
+- `assets/theme.js`, `layout/theme.liquid`, `tests/independence.cjs`, `docs/design-improvements.md`, `docs/theme-production-grade-prd.md`.

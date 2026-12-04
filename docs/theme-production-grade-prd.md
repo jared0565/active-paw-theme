@@ -447,6 +447,7 @@ Added 2026-11-14 from an audit of the storewide event feature. PawScout's `/publ
   - a scope field, for the wording in T33;
   - an eligibility field (all buyers or first order only), for T29;
   - whether `BLACKFRIDAY` applies in every market. This was not checked, and the feed is the same for every market.
+  - **Follow-up 2026-12-03 (Entry 68):** the worker added two fields, live from 21:13Z (read on live at 22:01Z: `next` = `boxing-day-sale` with `markets: "all"`, plus `generatedAt`). `markets` is `"all"`, a list of market handles, or absent (unknown). The theme now shows an event only in a market its list names, and keeps today's behaviour for `"all"`, an absent key and anything it cannot read. The store's handles are `gb`, `united-states-and-canada`, `european-union` and `australia` (Admin API, 2026-12-03), so the UK is `gb`, not `uk`. The worker also said the feed is cached for up to 10 minutes on its side, as well as `max-age=120`. So `generatedAt` is when the answer was computed, not a clock, and the theme does not read it (T25's device-clock guard stays). It also means a new event can appear up to about 12 minutes after it starts. The scope and eligibility fields were not added.
 
 #### Later, not before Black Friday
 
