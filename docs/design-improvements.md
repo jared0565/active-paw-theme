@@ -2277,3 +2277,21 @@ Theme change: `assets/theme.js` and `layout/theme.liquid`, with checks in `tests
 
 ### Files touched
 - `assets/theme.js`, `layout/theme.liquid`, `tests/independence.cjs`, `docs/design-improvements.md`, `docs/theme-production-grade-prd.md`.
+
+## Entry 69 - 2026-12-04: Docs catch up after PR #45; the owner's decisions on T29 and T36
+
+Docs only; no theme file changes.
+
+### What changed
+- **`docs/theme-production-grade-prd.md`:**
+  - The deployed table names #43, #44 and #45, each with its post-deploy `workflow_run` independence run. As before, this docs PR does not list itself; the next one will.
+  - **T29:** the owner decided on 2026-12-04 that the acceptance check is on the LIVE store, with the owner's own customer account that has an order, during the Boxing Day sale, not on a preview with a test customer. The email reminder for 26 Dec 09:00 UTC already asks for that.
+  - **T36:** a note on what to expect at the Boxing Day sale's end. The sale is hidden at its `endsAt` by the visitor's clock. A New Year sale may start at the same moment and can take up to about 12 minutes to appear, because of the worker's cache (up to 10 minutes on its side plus `max-age=120`). So the end and the switch-over are timed separately. On the owner's go, the 31 Dec reminder email was reworded the same day to ask for both, card pills included.
+  - **T37:** the worker's reply to the market-handle note, pasted by the owner and not checked here. Lists will carry Admin API handles exactly, never country words. No list is sent today. `[]` is never sent. `generatedAt` is always an ISO time. The owner confirmed `BOXINGSALE` applies in all markets.
+
+### How it was checked
+- The table rows were read from `gh run list --commit <merge> --workflow independence-daily.yml` (the `workflow_run` event) and `gh pr view`. The tags are those pushed after each merge. The three post-deploy reports of #45 were read: blocked 260/261 (the miss is the informational affiliate form), control 261/261, 0 retries.
+- No en or em dashes in the added lines (a Python scan with a control).
+
+### Files touched
+- `docs/theme-production-grade-prd.md`, `docs/design-improvements.md`.
