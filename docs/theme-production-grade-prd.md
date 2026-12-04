@@ -179,6 +179,9 @@ Every pull request below was merged into `shopify-deploy` on the owner's go (the
 | #40 | 2026-12-03 01:28 | `cee530c` | `release-2026-12-03-1` | 47011836858 | Supplier cards and their preview show no price (Entry 62); dev tooling: cross-spawn 7.1.2 (Entry 63) |
 | #41 | 2026-12-03 02:37 | `de63b03` | `release-2026-12-03-2` | 47021239968 | The trust strip stops scrolling on phones; visitors swipe it (Entry 64) |
 | #42 | 2026-12-03 10:38 | `15f1556` | `release-2026-12-03-3` | 47088092070 | Dev tooling: ws 8.23.1 for miniflare; the Black Friday checks T35 to T37 written up (Entry 65) |
+| #43 | 2026-12-03 12:39 | `60569fd` | `release-2026-12-03-4` | 47107859457 | Docs: this table names #35 to #42; issue #18 is closed (Entry 66) |
+| #44 | 2026-12-03 13:57 | `e2fda79` | `release-2026-12-03-5` | 47121268540 | The store check survives a background request that gets no answer (Entry 67) |
+| #45 | 2026-12-04 00:07 | `c5d5c08` | `release-2026-12-04-1` | 47233681741 | A storewide event shows only in the markets its discount works in (Entry 68) |
 
 Number 16 is an issue, not a pull request: a daily run that failed on the browser's message about a Shopify response header, now classified as platform text; closed. Issue #18 (closed 2026-12-03): the storefront answering 503 to one page load from the GitHub runner (three times on 2026-09-23, a different page each time). Since #19 the run asks for a 5xx page once more after 15 s and records the refusal with the headers that say who refused it; the first record (run 35966224773, 2026-09-24) was a 503 with `retry-after: 73`, an `x-request-id` and no `cf-mitigated`, which points at Shopify throttling the runner rather than an edge block. Since #23 the background requests are retried and recorded the same way. Its comments from 16 to 19 November are not refusals: those runs failed before checking anything, because the runner image could not install Chromium (Entry 51). It was closed on 2026-12-03 with an evidence comment: the runner is pinned to `ubuntu-24.04` since #31, and the eleven scheduled runs from 21 November to 2 December all passed (the latest, run 46795314987, retried nothing in either mode). A future failure opens a new issue.
 
@@ -350,7 +353,7 @@ Added 2026-11-14 from an audit of the storewide event feature. PawScout's `/publ
 - [ ] T29 Customers with orders (T20c). Files: `snippets/welcome-modal.liquid`, `assets/theme.js`.
   - If the answer is yes, the modal renders for them too. Its eyebrow "Welcome to <brand>" no longer fits, so it becomes neutral during events.
   - Longer term, eligibility comes from the feed (T37).
-  - **Acceptance:** on a preview, a logged-in test customer with an order sees the modal. The owner provides the test customer.
+  - **Acceptance:** a logged-in customer with an order sees the modal while an event runs. **Changed 2026-12-04 by the owner (Entry 69):** the check is on the LIVE store, with the owner's own customer account that has an order, during the Boxing Day sale (26 to 31 Dec), not on a preview with a test customer. The agent reads only the modal and never repeats the customer's name, email or orders. An email reminder is set for 26 Dec 09:00 UTC.
   - **Built in pull request B (Entry 45); the acceptance is still owed, so this stays open.** What was built:
     - the modal renders for every customer;
     - the eyebrow is the brand, replaced by the event's name;
@@ -438,6 +441,7 @@ Added 2026-11-14 from an audit of the storewide event feature. PawScout's `/publ
     - The scheduled run of 2 Dec (46795314987, 02:37Z) saw the same seal.
   - **The code is refused:** inferred, not tried at checkout. The Admin API shows `BLACKFRIDAY` SCHEDULED for 26 to 29 Nov 2027, moved at 2026-12-01 05:03:40Z (`updatedAt`). The worker says that is intended: its nightly event rotation moves each ended event's discount to its next date (worker reply of 2026-12-03, from its code, not checked here).
   - **Not measured:** the "within about 2 minutes" of the end. Nothing read the page between 30 Nov 23:59:59 and 2 Dec 02:37Z. The next event's end (Boxing Day sale, 31 Dec 23:59:59) is the next chance to time it.
+  - **What to expect at that end (Entry 69):** the running sale is hidden at its `endsAt` by the visitor's own clock (T25), so the bar, the seal, the offer and the card pills should stop offering `BOXINGSALE` at once on a reload after midnight. The New Year sale (`NEWYEAR`, 10%) may start at the same moment. The worker caches the feed for up to 10 minutes on its side (stated 2026-12-03), as well as `max-age=120` in the browser, so a new event can appear up to about 12 minutes after it starts. So the two are timed separately: "BOXINGSALE and 20% gone" and "when a New Year sale appears". The owner's email reminder for 31 Dec 23:30 UTC was reworded on 2026-12-04 to ask for both, card pills included.
 
 #### Worker side, routed through the owner
 
@@ -448,6 +452,7 @@ Added 2026-11-14 from an audit of the storewide event feature. PawScout's `/publ
   - an eligibility field (all buyers or first order only), for T29;
   - whether `BLACKFRIDAY` applies in every market. This was not checked, and the feed is the same for every market.
   - **Follow-up 2026-12-03 (Entry 68):** the worker added two fields, live from 21:13Z (read on live at 22:01Z: `next` = `boxing-day-sale` with `markets: "all"`, plus `generatedAt`). `markets` is `"all"`, a list of market handles, or absent (unknown). The theme now shows an event only in a market its list names, and keeps today's behaviour for `"all"`, an absent key and anything it cannot read. The store's handles are `gb`, `united-states-and-canada`, `european-union` and `australia` (Admin API, 2026-12-03), so the UK is `gb`, not `uk`. The worker also said the feed is cached for up to 10 minutes on its side, as well as `max-age=120`. So `generatedAt` is when the answer was computed, not a clock, and the theme does not read it (T25's device-clock guard stays). It also means a new event can appear up to about 12 minutes after it starts. The scope and eligibility fields were not added.
+  - **Worker reply, 2026-12-04 (pasted by the owner; worker-stated, not checked here; Entry 69):** any future list carries Admin API market handles exactly (`gb`, ...), never country words, and its earlier `["uk"]` example was wrong. No list is sent today, because the worker's pinned Admin API version cannot read a market-limited discount, so `markets` is `"all"` or absent, and the worker will say before a list ships. It never sends `[]`: an empty list leaves the key out. `generatedAt` is always an ISO time. The worker says the owner confirmed `BOXINGSALE` applies in all markets (the Admin API connector here cannot read `codeDiscountNodes`).
 
 #### Later, not before Black Friday
 
