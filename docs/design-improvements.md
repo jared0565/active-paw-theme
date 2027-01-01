@@ -2295,3 +2295,22 @@ Docs only; no theme file changes.
 
 ### Files touched
 - `docs/theme-production-grade-prd.md`, `docs/design-improvements.md`.
+
+## Entry 70 - 2027-01-01: The footer signup thanks the visitor and asks them to confirm
+
+### What was wrong
+- The footer's newsletter form was hand-written. It worked (one test signup on live, 2027-01-01, created the customer), but the page only reloaded at the top: no thanks, no error, and nothing about confirming.
+- The store asks subscribers to confirm by email (Shopify's "Customer marketing confirmation"), and a signup stays "Pending" until they do. Nothing on the page said so.
+
+### What changed
+- **`sections/site-footer.liquid`:** the form is now Shopify's own `{% form 'customer' %}`, which is what sets `form.posted_successfully?` and `form.errors`. After a signup, the field is replaced by "Thank you for signing up! Please check your email, including your spam folder, and confirm your subscription." Shopify's own error text shows above the field. The form has the id `FooterNewsletter`, so Shopify returns the visitor to it, not to the top of the page.
+- **`assets/theme.css`:** the result box, its distance from the sticky header, and the field row under its own class (`.newsletter__row`) so an error box does not inherit the row's layout.
+- **`tests/independence.cjs`:** `newsletterResult()`, also on its own with `ONLY=newsletter`. It reads the page at Shopify's return addresses (`?customer_posted=true`, `?contact_posted=true`), so it submits nothing and creates no customer. A contact message must not show the signup's thanks, and the other way round.
+
+### How it was checked
+- **Control, on live before the change** (`BLOCK=0 ONLY=newsletter`, 2027-01-01): 5/6, the one failure being the missing thanks.
+- The box was tried in the live page's own styles in a local browser at 1440px and 390px: no sideways scroll at either width.
+- `npx eslint .`, the unit tests and `node --check` pass. Theme check and the preview run are on the pull request.
+
+### Files touched
+- `sections/site-footer.liquid`, `assets/theme.css`, `tests/independence.cjs`, `docs/design-improvements.md`.
