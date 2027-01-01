@@ -1239,6 +1239,36 @@ async function eventSurfaces(browser) {
   }
 }
 
+// Footer newsletter (Entry 70). Shopify sends the visitor back with ?customer_posted=true after a
+// signup and ?contact_posted=true after a contact message, so the two results are read from those
+// addresses: nothing is submitted and no customer is created.
+const readNewsletter = () => {
+  const f = document.querySelector('form.footer-newsletter');
+  const r = f && f.querySelector('[data-newsletter-result]');
+  return {
+    id: f ? f.id : '',
+    field: Boolean(f && f.querySelector('input[type="email"][name="contact[email]"]')),
+    result: r ? r.textContent.replace(/\s+/g, ' ').trim() : '',
+    shown: Boolean(r && r.getClientRects().length),
+    contact: Boolean(document.querySelector('#ContactForm .contact-confirm')),
+  };
+};
+async function newsletterResult(context) {
+  for (const [name, query, thanks] of [
+    ['newsletter-idle', '', false],
+    ['newsletter-thanks', '?customer_posted=true', true],
+    ['newsletter-after-contact', '?contact_posted=true', false],
+  ]) {
+    await visit(context, name, `${BASE}/${query}`, async (page, rec) => {
+      await servedByPreview(page, rec);
+      const n = await page.evaluate(readNewsletter);
+      const got = `form "${n.id}", field ${n.field}, result "${n.result}", contact thanks ${n.contact}`;
+      if (thanks) check(rec, 'after a signup the footer thanks the visitor and asks them to confirm by email', n.shown && /check your email/i.test(n.result) && !n.contact, got);
+      else check(rec, 'the footer shows the signup field and no thanks', n.field && !n.shown, got);
+    }, false);
+  }
+}
+
 // Markets (Entry 68), its own function so ONLY=markets can run it alone.
 async function eventMarkets(browser) {
   const nextStart = utcDay(10, 0, 0, 0);
@@ -1353,6 +1383,15 @@ async function eventBarWidths(browser) {
     finish();
     return;
   }
+  // ONLY=newsletter runs just the footer signup's result check (Entry 70): three home page visits.
+  if (process.env.ONLY === 'newsletter') {
+    const newsletterContext = await openContext(browser, null);
+    await newsletterResult(newsletterContext);
+    await newsletterContext.close();
+    await browser.close();
+    finish();
+    return;
+  }
   if (process.env.ONLY === 'events') {
     await eventSurfaces(browser);
     await browser.close();
@@ -1434,6 +1473,8 @@ async function eventBarWidths(browser) {
     check(rec, 'at 900px and below the trust strip never moves by itself: five cards, the first in full view, swiped to the end of the last', trust.every((s) => s.moved === 0 && s.anim === 'none' && s.shown === 5 && s.firstLeft >= 0 && s.fade === 'none' && s.end.ok),
       trust.map((s) => `${s.w}px: moved ${s.moved}px, animation ${s.anim}, ${s.shown} cards, first at ${s.firstLeft}px, fade ${s.fade}, end reachable ${s.end.ok} (last ${s.end.lastW}px, bar ${s.end.barW}px)`).join(' | '));
   });
+
+  await newsletterResult(context);
 
   // Collection, and the first product in it.
   let productUrl = null;

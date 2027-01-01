@@ -2464,11 +2464,22 @@ summary { cursor: pointer; font-weight: 800; }
   color: white;
   outline: 0;
 }
-.newsletter div {
+.newsletter__row {
   display: flex;
   gap: 8px;
   margin-top: 0;
 }
+/* Result of a signup. Shopify returns to #FooterNewsletter, so keep it clear of the header. */
+.footer-newsletter { scroll-margin-top: calc(var(--sticky-header-offset) + 24px); }
+.site-footer .newsletter__result {
+  padding: 14px 16px;
+  border: 1px solid #b8ff9f;
+  border-radius: 8px;
+  color: white;
+  line-height: 1.5;
+}
+.newsletter__result strong { display: block; color: #b8ff9f; }
+.newsletter__result ul { margin: 0; padding-left: 18px; }
 .newsletter button {
   min-width: 120px;
   background: var(--accent);
@@ -2805,7 +2816,7 @@ summary { cursor: pointer; font-weight: 800; }
   .mobile-sticky-atc strong, .mobile-sticky-atc span { display: block; }
   .mobile-sticky-atc span { color: var(--muted); font-size: 13px; }
   .mobile-sticky-atc .button { min-height: 44px; padding: 10px 12px; }
-  .newsletter div { flex-direction: column; }
+  .newsletter__row { flex-direction: column; }
   .newsletter button { width: 100%; }
 }
 

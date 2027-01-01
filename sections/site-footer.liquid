@@ -63,16 +63,30 @@
       </div>
     </nav>
 
-    <form class="newsletter footer-newsletter" method="post" action="/contact#contact_form" accept-charset="UTF-8">
-      <input type="hidden" name="form_type" value="customer">
-      <input type="hidden" name="utf8" value="✓">
-      <label for="NewsletterEmail">Get bundle ideas and launch offers</label>
-      <p>Pet-care picks, restock prompts, and practical offers for easier shopping.</p>
-      <div>
-        <input id="NewsletterEmail" type="email" name="contact[email]" placeholder="email@example.com" autocomplete="email" required>
-        <button type="submit">Subscribe</button>
-      </div>
-    </form>
+    {%- comment -%}
+      Newsletter signup. The form tag (not a hand-written form) is what sets
+      form.posted_successfully? and form.errors. Shopify returns to #FooterNewsletter,
+      so the visitor lands on the result. The store asks subscribers to confirm by
+      email and a signup stays "Pending" until they do, so the thanks must say so.
+    {%- endcomment -%}
+    {%- form 'customer', id: 'FooterNewsletter', class: 'newsletter footer-newsletter' -%}
+      {%- if form.posted_successfully? -%}
+        <p class="newsletter__result" role="status" data-newsletter-result>
+          <strong>Thank you for signing up!</strong>
+          Please check your email, including your spam folder, and confirm your subscription.
+        </p>
+      {%- else -%}
+        <label for="NewsletterEmail">Get bundle ideas and launch offers</label>
+        <p>Pet-care picks, restock prompts, and practical offers for easier shopping.</p>
+        {%- if form.errors -%}
+          <div class="newsletter__result" role="alert" data-newsletter-error>{{ form.errors | default_errors }}</div>
+        {%- endif -%}
+        <div class="newsletter__row">
+          <input id="NewsletterEmail" type="email" name="contact[email]" value="{{ form.email | escape }}" placeholder="email@example.com" autocomplete="email" required>
+          <button type="submit">Subscribe</button>
+        </div>
+      {%- endif -%}
+    {%- endform -%}
   </div>
 
   <div class="footer-bottom">
