@@ -548,6 +548,9 @@ async function overseasNotes(context, name, term) {
   const asked = { search: [], product: [] };
   let previewDelivery = { overseas: true, days: '8-21' };
   const standIn = async (page) => {
+    // No sale in this visit (Entry 71): during one, the offer modal opens after 3 s and covers the
+    // preview buttons clicked below. In blocked mode the feed is refused, so it cannot open.
+    if (!BLOCK) await page.route((url) => url.href.startsWith(EVENT_FEED_URL), (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ active: false }) }));
     await page.route(/\/apps\/pawscout\/search/, (route) => {
       asked.search.push(route.request().url());
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, products: OVERSEAS_CARDS }) });
@@ -1388,6 +1391,16 @@ async function eventBarWidths(browser) {
     const newsletterContext = await openContext(browser, null);
     await newsletterResult(newsletterContext);
     await newsletterContext.close();
+    await browser.close();
+    finish();
+    return;
+  }
+  // ONLY=overseas runs just the overseas card and preview check (Entry 71). Every supplier answer
+  // is a stand-in: opening a real preview imports that product into the store.
+  if (process.env.ONLY === 'overseas') {
+    const overseasContext = await openContext(browser, null);
+    await overseasNotes(overseasContext, 'overseas', 'sisal');
+    await overseasContext.close();
     await browser.close();
     finish();
     return;

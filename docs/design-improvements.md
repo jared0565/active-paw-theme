@@ -2314,3 +2314,22 @@ Docs only; no theme file changes.
 
 ### Files touched
 - `sections/site-footer.liquid`, `assets/theme.css`, `tests/independence.cjs`, `docs/design-improvements.md`.
+
+## Entry 71 - 2027-01-01: The overseas preview check passes during a sale
+
+Test only; no theme file changes.
+
+### What was wrong
+- Five `overseas` checks failed in every completed daily control run (worker up) from 2026-12-26, the first day of the Boxing Day sale, and passed in the daily runs before it. Blocked mode passed throughout. The control run is informational, so the workflow stayed green.
+- **Cause:** while a sale runs, the offer modal opens after 3 seconds and its overlay covers the preview buttons the check clicks. Reproduced on live on 2027-01-01: with the modal open the click was refused ("intercepts pointer events"); with it closed, or already dismissed, the preview opened.
+- Shoppers can close the modal, and it stays closed for that sale, so the theme is unchanged.
+
+### What changed
+- **`tests/independence.cjs`:** in `overseasNotes()` the event feed is a stand-in that says no sale is running (worker-up mode only; in blocked mode the feed is refused anyway). `ONLY=overseas` runs the check alone.
+- **Never click a real supplier preview in a test:** the worker imports that product and puts it on sale. The check's supplier answers were stand-ins already; the comment now says why.
+
+### How it was checked
+- `npx eslint .` and `node --check` pass. The worker-up results from the branch's own run on live, during the New Year sale, are on the pull request.
+
+### Files touched
+- `tests/independence.cjs`, `docs/design-improvements.md`.
